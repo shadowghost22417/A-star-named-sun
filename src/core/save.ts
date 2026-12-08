@@ -19,6 +19,10 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     // v1 kannte noch keine Nationen/Wirtschaft: Zeit & Auswahl übernehmen, Nation neu wählen.
     data = { jd: data.jd, selectedBody: data.selectedBody, speed: data.speed, lastSpeed: data.lastSpeed, version: 2 };
   }
+  if (data.version === 2) {
+    // v2 kannte noch keine Forschung: Startwissen wird in deserialize ergänzt.
+    data = { ...data, version: 3 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 
@@ -34,6 +38,7 @@ export function deserialize(json: string): GameState | null {
       ...data,
       facilities: { ...base.facilities, ...data.facilities },
       finance: { ...base.finance, ...data.finance },
+      tech: { ...base.tech, ...data.tech },
     };
   } catch {
     return null;

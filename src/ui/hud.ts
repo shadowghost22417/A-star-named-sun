@@ -1,6 +1,8 @@
 import { SPEEDS, type Game, type SpeedLevel } from '../core/game';
 import { getFacility } from '../data/facilities';
-import { computeMonth } from '../sim/economy';
+import { getTech } from '../data/techs';
+import { TechTreePanel } from './techTree';
+import { computeMonth, monthlyResearch } from '../sim/economy';
 import { dateStamp, el, fmt, missionDay } from './dom';
 import { icon, iconButton, type IconName } from './icons';
 import {
@@ -8,7 +10,7 @@ import {
   type MenuActions, type Panel,
 } from './panels';
 
-type TabId = 'system' | 'center' | 'finance' | 'menu';
+type TabId = 'system' | 'center' | 'research' | 'finance' | 'menu';
 
 interface Tab {
   id: TabId;
@@ -29,6 +31,7 @@ export class Hud {
   private resBalance = el('span', 'delta');
   private resPrestige = el('span', 'num');
   private resResearch = el('span', 'num');
+  private resResearchRate = el('span', 'delta');
   private dateEl = el('span', 'clock-date');
   private dayEl = el('span', 'clock-day');
   private speedButtons: HTMLButtonElement[] = [];
@@ -50,6 +53,7 @@ export class Hud {
     this.tabs = [
       { id: 'system', icon: 'system', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
       { id: 'center', icon: 'center', label: 'Zentrum', title: 'Raumfahrtzentrum', panel: new SpaceCenterPanel(game) },
+      { id: 'research', icon: 'research', label: 'Forschung', title: 'Forschung', panel: new TechTreePanel(game) },
       { id: 'finance', icon: 'finance', label: 'Finanzen', title: 'Finanzen', panel: new FinancePanel(game) },
       { id: 'menu', icon: 'menu', label: 'Menü', title: 'Menü', panel: new MenuPanel(game, actions) },
     ];
@@ -85,6 +89,7 @@ export class Hud {
       this.notify(`${getFacility(id).name} · Stufe ${level} fertiggestellt`, 'good');
       this.refreshAll();
     });
+    b.on('techCompleted', ({ id }) => this.notify(`Forschung abgeschlossen · ${getTech(id).name}`, 'good'));
     b.on('warning', ({ text }) => this.notify(text, 'warn'));
     window.addEventListener('keydown', (e) => this.onKey(e));
 
@@ -114,7 +119,11 @@ export class Hud {
     res.append(
       item('funds', 'Konto · Mio. $', funds),
       item('prestige', 'Prestige', this.resPrestige),
-      item('research', 'Forschung', this.resResearch),
+      item('research', 'Forschung', (() => {
+        const line = el('div', 'res-line');
+        line.append(this.resResearch, this.resResearchRate);
+        return line;
+      })()),
     );
 
     const time = el('div', 'time panel');
@@ -149,7 +158,10 @@ export class Hud {
   private toggleTab(id: TabId | null): void {
     this.openTab = id;
     this.sheet.classList.toggle('hidden', !id);
+    // Der Forschungsbaum braucht die ganze Breite.
+    this.sheet.classList.toggle('wide', id === 'research');
     this.root.classList.toggle('sheet-open', !!id);
+    this.root.classList.toggle('wide-open', id === 'research');
     for (const [tid, b] of this.dockButtons) b.classList.toggle('active', tid === id);
     this.renderSheet();
   }
@@ -187,7 +199,11 @@ export class Hud {
     this.resBalance.textContent = `${bal >= 0 ? '+' : '−'}${fmt(Math.abs(bal), 1)}/M`;
     this.resBalance.classList.toggle('neg', bal < 0);
     this.resPrestige.textContent = fmt(s.prestige);
-    this.resResearch.textContent = fmt(s.research);
+    // Den Namen der laufenden Forschung nur zeigen, wenn die Leiste breit genug ist
+    const active = window.innerWidth > 1000 ? s.tech.queue[0] : undefined;
+    this.resResearch.textContent = active ? getTech(active).name : fmt(s.research);
+    this.resResearch.classList.toggle('res-name', !!active);
+    this.resResearchRate.textContent = `+${fmt(monthlyResearch(s), 1)}/M`;
   }
 
   private onKey(e: KeyboardEvent): void {

@@ -1,14 +1,19 @@
 import type { GameState } from '../core/state';
 import { FACILITIES, getFacility, MAX_FACILITY_LEVEL, STARTING_LEVELS, type FacilityId } from '../data/facilities';
 import { getNation } from '../data/nations';
+import type { TechDef } from '../data/techs';
+import { createTechState } from '../core/state';
+import { missingTechForFacility, techModifiers } from './research';
 
-export type BuildBlocker = 'maxLevel' | 'building' | 'hqLevel' | 'funds' | 'noNation';
+export type BuildBlocker = 'maxLevel' | 'building' | 'hqLevel' | 'tech' | 'funds' | 'noNation';
 
 export interface UpgradeInfo {
   nextLevel: number;
   cost: number;
   days: number;
   blocker: BuildBlocker | null;
+  /** Fehlende Technologie bei blocker === 'tech' */
+  tech?: TechDef;
 }
 
 /** Kosten und Bauzeit der nächsten Stufe – und warum sie ggf. nicht gebaut werden kann. */
@@ -18,12 +23,15 @@ export function upgradeInfo(state: GameState, id: FacilityId): UpgradeInfo {
   if (!state.nationId) return { nextLevel, cost: 0, days: 0, blocker: 'noNation' };
   if (nextLevel > MAX_FACILITY_LEVEL) return { nextLevel, cost: 0, days: 0, blocker: 'maxLevel' };
   const lvl = getFacility(id).levels[nextLevel - 1];
-  const cost = Math.round(lvl.cost * getNation(state.nationId).constructionCost * 10) / 10;
+  const discount = 1 - techModifiers(state).construction;
+  const cost = Math.round(lvl.cost * getNation(state.nationId).constructionCost * discount * 10) / 10;
+  const tech = missingTechForFacility(state, id, nextLevel) ?? undefined;
   let blocker: BuildBlocker | null = null;
   if (f.building) blocker = 'building';
   else if (id !== 'hq' && nextLevel > state.facilities.hq.level) blocker = 'hqLevel';
+  else if (tech) blocker = 'tech';
   else if (state.funds < cost) blocker = 'funds';
-  return { nextLevel, cost, days: lvl.days, blocker };
+  return { nextLevel, cost, days: lvl.days, blocker, tech };
 }
 
 /** Startet den Ausbau. Kosten werden sofort abgebucht. */
@@ -65,5 +73,6 @@ export function applyNation(state: GameState, nationId: string): void {
   state.prestige = 0;
   state.research = 0;
   for (const f of FACILITIES) state.facilities[f.id] = { level: STARTING_LEVELS[f.id], building: null };
+  state.tech = createTechState();
   state.finance = { lastReport: null, history: [n.startFunds], debtMonths: 0 };
 }
