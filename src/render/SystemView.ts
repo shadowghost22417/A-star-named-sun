@@ -1,0 +1,294 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { BODIES, getBody, type BodyDef } from '../data/bodies';
+import { orbitalPeriodDays, positionFromElements } from '../sim/orbits';
+import { compressAu, displayPosition, displayRadius, eclipticToThree, moonDisplayDistance } from './scale';
+
+interface BodyVisual {
+  def: BodyDef;
+  group: THREE.Group;
+  mesh: THREE.Mesh;
+  hit: THREE.Mesh;
+  label: CSS2DObject;
+  /** Bahnlinie des Mondes, sitzt am Mutterkörper */
+  moonOrbit?: THREE.LineLoop;
+}
+
+/** 3D-Ansicht des gesamten Sonnensystems. */
+export class SystemView {
+  readonly renderer: THREE.WebGLRenderer;
+  private labelRenderer: CSS2DRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  private visuals = new Map<string, BodyVisual>();
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2();
+  private followId: string | null = null;
+  private selectionRing: THREE.Mesh;
+  private tmp = new THREE.Vector3();
+  private lastTarget = new THREE.Vector3();
+  private flight: { from: THREE.Vector3; dist: number; t: number } | null = null;
+
+  /** Wird bei Klick auf einen Körper aufgerufen. */
+  onSelect: (id: string | null) => void = () => {};
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x02030a);
+    container.appendChild(this.renderer.domElement);
+
+    this.labelRenderer = new CSS2DRenderer();
+    this.labelRenderer.domElement.className = 'label-layer';
+    container.appendChild(this.labelRenderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 20000);
+    this.camera.position.set(0, 140, 220);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 1;
+    this.controls.maxDistance = 2500;
+    this.controls.zoomSpeed = 1.4;
+
+    this.selectionRing = new THREE.Mesh(
+      new THREE.RingGeometry(1, 1.04, 96),
+      new THREE.MeshBasicMaterial({ color: 0x7fd4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
+    );
+    this.selectionRing.visible = false;
+    this.scene.add(this.selectionRing);
+
+    this.buildScene();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.setupPicking();
+  }
+
+  private buildScene(): void {
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+    const sunLight = new THREE.PointLight(0xfff2dd, 3, 0, 0);
+    this.scene.add(sunLight);
+    this.scene.add(this.makeStarfield());
+
+    for (const def of BODIES) this.addBody(def);
+    for (const def of BODIES) if (def.elements) this.scene.add(this.makeOrbitLine(def));
+  }
+
+  private addBody(def: BodyDef): void {
+    const r = displayRadius(def);
+    const group = new THREE.Group();
+    group.name = def.id;
+
+    const material =
+      def.kind === 'star'
+        ? new THREE.MeshBasicMaterial({ color: def.color })
+        : new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.9, metalness: 0 });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), material);
+    group.add(mesh);
+
+    if (def.kind === 'star') group.add(this.makeGlow(r));
+    if (def.hasRing) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r * 1.3, r * 2.2, 96),
+        new THREE.MeshBasicMaterial({ color: 0xd8c79a, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
+      );
+      ring.rotation.x = -Math.PI / 2 + 0.47;
+      group.add(ring);
+    }
+
+    // Unsichtbare, größere Trefferkugel erleichtert das Anklicken kleiner Körper.
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(r * 1.6, def.kind === 'moon' ? 0.5 : 1.5), 12, 8),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    hit.userData.bodyId = def.id;
+    group.add(hit);
+
+    const el = document.createElement('div');
+    el.className = `body-label kind-${def.kind}`;
+    el.textContent = def.name;
+    el.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      this.onSelect(def.id);
+    });
+    const label = new CSS2DObject(el);
+    label.position.set(0, r + 0.6, 0);
+    label.center.set(0.5, 1);
+    group.add(label);
+
+    let moonOrbit: THREE.LineLoop | undefined;
+    if (def.kind === 'moon') {
+      const d = moonDisplayDistance(def);
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k < 96; k++) {
+        const a = (k / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
+      }
+      moonOrbit = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0x5a6a88, transparent: true, opacity: 0.35 }),
+      );
+      this.scene.add(moonOrbit);
+    }
+
+    this.scene.add(group);
+    this.visuals.set(def.id, { def, group, mesh, hit, label, moonOrbit });
+  }
+
+  private makeOrbitLine(def: BodyDef): THREE.LineLoop {
+    const period = orbitalPeriodDays(def)!;
+    const pts: THREE.Vector3[] = [];
+    const N = 360;
+    // Bahnform zur Epoche J2000 – die Elemente ändern sich im Spielzeitraum kaum sichtbar.
+    for (let k = 0; k < N; k++) {
+      const p = positionFromElements(def.elements!, 2451545 + (k / N) * period);
+      pts.push(eclipticToThree(compressAu(p)));
+    }
+    const color = def.kind === 'dwarf' ? 0x50586a : 0x3a5a8c;
+    return new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }),
+    );
+  }
+
+  private makeGlow(r: number): THREE.Sprite {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255,236,180,1)');
+    g.addColorStop(0.25, 'rgba(255,200,110,0.55)');
+    g.addColorStop(1, 'rgba(255,160,60,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(c),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
+    );
+    sprite.scale.setScalar(r * 6);
+    return sprite;
+  }
+
+  private makeStarfield(): THREE.Points {
+    const N = 6000;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    let seed = 42;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < N; k++) {
+      const u = rnd() * 2 - 1;
+      const t = rnd() * Math.PI * 2;
+      const s = Math.sqrt(1 - u * u);
+      const R = 6000 + rnd() * 2000;
+      pos.set([R * s * Math.cos(t), R * u, R * s * Math.sin(t)], k * 3);
+      const b = 0.5 + rnd() * 0.5;
+      const warm = rnd();
+      col.set([b, b * (0.9 + warm * 0.1), b * (1.1 - warm * 0.3)], k * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true }),
+    );
+  }
+
+  private setupPicking(): void {
+    const el = this.renderer.domElement;
+    let down = { x: 0, y: 0 };
+    el.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
+    el.addEventListener('pointerup', (e) => {
+      // Nur echte Klicks, kein Ziehen der Kamera.
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+      const rect = el.getBoundingClientRect();
+      this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects([...this.visuals.values()].map((v) => v.hit), false);
+      this.onSelect(hits.length ? (hits[0].object.userData.bodyId as string) : null);
+    });
+  }
+
+  /** Kamera folgt einem Körper und fliegt sanft heran. */
+  focus(id: string | null): void {
+    this.followId = id;
+    if (!id) return;
+    const r = displayRadius(getBody(id));
+    const dist = getBody(id).kind === 'star' ? 220 : Math.max(r * 10, 8);
+    this.flight = { from: this.controls.target.clone(), dist, t: 0 };
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    this.renderer.setSize(w, h);
+    this.labelRenderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Positionen aktualisieren und rendern. */
+  render(jd: number, dtSeconds: number): void {
+    for (const v of this.visuals.values()) {
+      displayPosition(v.def.id, jd, v.group.position);
+      if (v.moonOrbit) displayPosition(v.def.parent!, jd, v.moonOrbit.position);
+    }
+    this.updateCamera(jd, dtSeconds);
+    this.updateLabelsAndRing();
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    this.labelRenderer.render(this.scene, this.camera);
+  }
+
+  private updateCamera(jd: number, dt: number): void {
+    if (!this.followId) return;
+    const target = displayPosition(this.followId, jd, this.tmp);
+    if (this.flight) {
+      const f = this.flight;
+      f.t = Math.min(1, f.t + dt * 1.6);
+      const k = 1 - Math.pow(1 - f.t, 3);
+      const newTarget = f.from.clone().lerp(target, k);
+      // Kamera-Offset beibehalten, aber Abstand zum Ziel angleichen.
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      const len = offset.length();
+      offset.setLength(len + (f.dist - len) * Math.min(1, dt * 4));
+      this.controls.target.copy(newTarget);
+      this.camera.position.copy(newTarget).add(offset);
+      if (f.t >= 1) this.flight = null;
+    } else {
+      // Mitbewegen: Verschiebung des Ziels seit dem letzten Frame auf die Kamera übertragen.
+      const delta = target.clone().sub(this.lastTarget);
+      this.controls.target.add(delta);
+      this.camera.position.add(delta);
+    }
+    this.lastTarget.copy(target);
+  }
+
+  private updateLabelsAndRing(): void {
+    const camDist = this.camera.position.distanceTo(this.controls.target);
+    for (const v of this.visuals.values()) {
+      if (v.def.kind === 'moon') {
+        // Mondnamen nur zeigen, wenn man nah genug am Mutterplaneten ist.
+        const parent = this.visuals.get(v.def.parent!)!;
+        const near = this.camera.position.distanceTo(parent.group.position) < 70;
+        v.label.visible = near;
+        if (v.moonOrbit) v.moonOrbit.visible = near || camDist < 60;
+      }
+    }
+    const sel = this.followId ? this.visuals.get(this.followId) : undefined;
+    this.selectionRing.visible = !!sel && sel.def.kind !== 'star';
+    if (sel) {
+      const r = displayRadius(sel.def) * 1.35 + 0.15;
+      this.selectionRing.position.copy(sel.group.position);
+      this.selectionRing.scale.setScalar(r);
+      this.selectionRing.quaternion.copy(this.camera.quaternion);
+    }
+  }
+}
