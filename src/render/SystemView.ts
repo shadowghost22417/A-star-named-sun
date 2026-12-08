@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { BODIES, getBody, type BodyDef } from '../data/bodies';
 import { orbitalPeriodDays, positionFromElements } from '../sim/orbits';
+import { getNation } from '../data/nations';
+import { latLonToVector, makeEarthTexture } from './earthTexture';
 import { compressAu, displayPosition, displayRadius, eclipticToThree, moonDisplayDistance } from './scale';
 
 interface BodyVisual {
@@ -30,6 +32,7 @@ export class SystemView {
   private tmp = new THREE.Vector3();
   private lastTarget = new THREE.Vector3();
   private flight: { from: THREE.Vector3; dist: number; t: number } | null = null;
+  private siteMarker: THREE.Group | null = null;
 
   /** Wird bei Klick auf einen Körper aufgerufen. */
   onSelect: (id: string | null) => void = () => {};
@@ -206,14 +209,46 @@ export class SystemView {
     let down = { x: 0, y: 0 };
     el.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
     el.addEventListener('pointerup', (e) => {
-      // Nur echte Klicks, kein Ziehen der Kamera.
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+      // Nur echte Klicks/Taps, kein Ziehen der Kamera. Finger zittern mehr als Mäuse.
+      const tol = e.pointerType === 'touch' ? 12 : 5;
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > tol) return;
       const rect = el.getBoundingClientRect();
       this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects([...this.visuals.values()].map((v) => v.hit), false);
       this.onSelect(hits.length ? (hits[0].object.userData.bodyId as string) : null);
     });
+  }
+
+  /** Erde mit Ländern der Spielernation einfärben und den Startplatz markieren. */
+  setPlayerNation(nationId: string | null): void {
+    const earth = this.visuals.get('earth')!;
+    const mat = earth.mesh.material as THREE.MeshStandardMaterial;
+    mat.map?.dispose();
+    const nation = nationId ? getNation(nationId) : null;
+    const highlight = new Map<string, number>();
+    if (nation) for (const c of nation.countries) highlight.set(c, nation.color);
+    mat.map = makeEarthTexture({ width: 1024, highlight });
+    mat.color.set(0xffffff);
+    mat.needsUpdate = true;
+
+    if (this.siteMarker) earth.group.remove(this.siteMarker);
+    this.siteMarker = null;
+    if (!nation) return;
+    const r = displayRadius(earth.def);
+    const g = new THREE.Group();
+    const pin = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.35, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    pin.position.y = 0.17;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: nation.color }));
+    head.position.y = 0.38;
+    g.add(pin, head);
+    g.position.copy(latLonToVector(nation.site.lat, nation.site.lon, r));
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), g.position.clone().normalize());
+    earth.group.add(g);
+    this.siteMarker = g;
   }
 
   /** Kamera folgt einem Körper und fliegt sanft heran. */

@@ -2,35 +2,69 @@ import { Game, createInitialState } from './core/game';
 import { loadGame, saveGame } from './core/save';
 import { SystemView } from './render/SystemView';
 import { Hud } from './ui/hud';
+import { NationSelect } from './ui/nationSelect';
+import { setupTouchDevice } from './ui/touch';
+
+setupTouchDevice();
 
 const game = new Game(loadGame() ?? createInitialState());
 const view = new SystemView(document.getElementById('viewport')!);
+let selecting = false;
 
 const hud = new Hud(document.getElementById('hud')!, game, {
-  save: () => saveGame(game.state),
+  save: () => {
+    saveGame(game.state);
+    hud.notify('💾 Spiel gespeichert', 'good');
+  },
   newGame: () => {
-    game.state = createInitialState();
-    game.bus.emit('speedChanged', { speed: game.state.speed });
-    game.bus.emit('selectionChanged', { bodyId: game.state.selectedBody });
+    game.replaceState(createInitialState());
+    openNationSelect();
   },
 });
+
+function openNationSelect(): void {
+  selecting = true;
+  hud.setVisible(false);
+  view.setPlayerNation(null);
+  new NationSelect(document.body, (nationId) => {
+    game.chooseNation(nationId);
+    game.select('earth');
+    view.setPlayerNation(nationId);
+    view.focus('earth');
+    hud.setVisible(true);
+    selecting = false;
+    saveGame(game.state);
+  });
+}
 
 view.onSelect = (id) => game.select(id);
 game.bus.on('selectionChanged', ({ bodyId }) => view.focus(bodyId));
 game.bus.on('year', ({ year }) => {
   saveGame(game.state);
-  hud.notify(`Jahr ${year} – automatisch gespeichert`);
+  hud.notify(`📅 ${year} – automatisch gespeichert`);
+});
+// Beim Verlassen der App (Home-Taste auf dem iPad) sichern.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && game.running) saveGame(game.state);
 });
 
-view.focus(game.state.selectedBody);
+if (game.state.nationId) {
+  view.setPlayerNation(game.state.nationId);
+  view.focus(game.state.selectedBody);
+} else {
+  openNationSelect();
+}
 
 let last = performance.now();
 function frame(now: number) {
   const dt = (now - last) / 1000;
   last = now;
   game.update(dt);
-  view.render(game.state.jd, Math.min(dt, 0.1));
-  hud.update(now);
+  // Während der Nationswahl rendert der Globus – die Systemkarte pausiert (spart Akku).
+  if (!selecting) {
+    view.render(game.state.jd, Math.min(dt, 0.1));
+    hud.update(now);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

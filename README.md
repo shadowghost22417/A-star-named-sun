@@ -14,7 +14,12 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   (1/2/5/20 Tage pro Sekunde), Event-Bus, Speichern/Laden (localStorage, Autosave zum Jahreswechsel)
 - **M1 – Sonnensystem** ✅ 3D-Systemkarte mit Sonne, 8 Planeten, Ceres, Pluto und 10 Monden
   auf echten Bahnen (JPL-Näherungselemente), Kamera mit Verfolgen, Auswahl und Infopanel
-- Als Nächstes: **M2 – Nation & Wirtschaft**
+- **M2 – Nation & Wirtschaft** ✅ Nationswahl auf einem 3D-Globus (7 Nationen mit eigenen Stärken),
+  Kontostand, Prestige und Forschung, Monatsabrechnung mit Haushaltswachstum und Schuldzinsen,
+  Raumfahrtzentrum mit 7 ausbaubaren Anlagen (Bauzeit, Unterhalt, Wirkung)
+- **iPad-Bedienung** ✅ Touch-Gesten, große Tipp-Flächen, Tab-Leiste, Hoch- und Querformat,
+  Safe Areas, als App auf dem Home-Bildschirm installierbar (Vollbild)
+- Als Nächstes: **M3 – Forschung**
 
 ## Entwicklung
 
@@ -30,8 +35,15 @@ Branch `gh-pages` geschrieben, den GitHub Pages ausliefert
 (https://shadowghost22417.github.io/A-star-named-sun/).
 Einmalig nötig: *Settings → Pages → Deploy from a branch → `gh-pages` / `(root)`*.
 
-**Steuerung:** Linke Maus drehen · Rechte Maus verschieben · Mausrad zoomen · Klick auswählen ·
-Leertaste Pause · 1–4 Tempo · Esc abwählen
+**Auf dem iPad:** Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“. Dann startet das Spiel
+im Vollbild wie eine App.
+
+**Steuerung (iPad):** 1 Finger drehen · 2 Finger zoomen und verschieben · Tippen auswählen
+
+**Steuerung (Maus/Tastatur):** Linke Maus drehen · Rechte Maus verschieben · Mausrad zoomen ·
+Klick auswählen · Leertaste Pause · 1–4 Tempo · Esc schließen/abwählen
+
+Kartendaten: Natural Earth über [world-atlas](https://github.com/topojson/world-atlas) (gemeinfrei).
 
 ## Aufbau
 

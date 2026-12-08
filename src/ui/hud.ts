@@ -1,129 +1,202 @@
 import { formatDate } from '../core/calendar';
 import { SPEEDS, type Game, type SpeedLevel } from '../core/game';
-import { BODIES, getBody, moonsOf, type BodyDef } from '../data/bodies';
-import { AU_KM, distance, heliocentricAu, orbitalPeriodDays } from '../sim/orbits';
+import { getFacility } from '../data/facilities';
+import { computeMonth } from '../sim/economy';
+import { button, el, fmt, money, signedMoney } from './dom';
+import {
+  BodiesPanel, FinancePanel, InfoPanel, MenuPanel, SpaceCenterPanel,
+  type MenuActions, type Panel,
+} from './panels';
 
-const KIND_DE: Record<BodyDef['kind'], string> = {
-  star: 'Stern',
-  planet: 'Planet',
-  dwarf: 'Zwergplanet',
-  moon: 'Mond',
-};
+type TabId = 'system' | 'center' | 'finance' | 'menu';
 
-const fmt = (n: number, digits = 0) =>
-  n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-
-function formatPeriod(days: number): string {
-  if (days < 2) return `${fmt(days * 24, 1)} Stunden`;
-  if (days < 400) return `${fmt(days, 1)} Tage`;
-  return `${fmt(days / 365.25, 1)} Jahre`;
+interface Tab {
+  id: TabId;
+  icon: string;
+  label: string;
+  title: string;
+  panel: Panel;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-export interface HudActions {
-  save(): void;
-  newGame(): void;
-}
-
-/** HTML-Overlay: Zeitleiste, Körperliste und Infopanel. */
+/**
+ * HTML-Overlay, ausgelegt auf das iPad: Ressourcen- und Zeitleiste oben,
+ * Tab-Leiste unten, ausklappbares Seitenpanel links, Infokarte rechts.
+ */
 export class Hud {
+  private resFunds = el('strong');
+  private resBalance = el('small');
+  private resPrestige = el('strong');
+  private resResearch = el('strong');
   private dateEl = el('div', 'date');
   private speedButtons: HTMLButtonElement[] = [];
-  private info = el('aside', 'panel info');
-  private list = el('nav', 'panel bodies');
-  private toast = el('div', 'toast');
-  private lastInfoUpdate = -Infinity;
-  private live: { id: string; sun: HTMLElement; earth: HTMLElement | null } | null = null;
+  private sheet = el('section', 'sheet card');
+  private sheetTitle = el('h3');
+  private sheetBody = el('div', 'sheet-scroll');
+  private dockButtons = new Map<TabId, HTMLButtonElement>();
+  private toasts = el('div', 'toasts');
+  private info: InfoPanel;
+  private tabs: Tab[];
+  private openTab: TabId | null = null;
+  private lastTick = -Infinity;
+  /** Finger/Maus liegt gerade auf einem Panel – dann nicht neu aufbauen, sonst geht der Tipp verloren. */
+  private pressing = false;
+  private pendingRender = false;
 
-  constructor(root: HTMLElement, private game: Game, private actions: HudActions) {
-    root.append(this.buildTopBar(), this.buildList(), this.info, this.buildHelp(), this.toast);
+  constructor(private root: HTMLElement, private game: Game, actions: MenuActions) {
+    this.info = new InfoPanel(game);
+    this.tabs = [
+      { id: 'system', icon: '🪐', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
+      { id: 'center', icon: '🏭', label: 'Zentrum', title: 'Raumfahrtzentrum', panel: new SpaceCenterPanel(game) },
+      { id: 'finance', icon: '💰', label: 'Finanzen', title: 'Finanzen', panel: new FinancePanel(game) },
+      { id: 'menu', icon: '☰', label: 'Menü', title: 'Menü', panel: new MenuPanel(game, actions) },
+    ];
 
-    game.bus.on('speedChanged', () => this.refreshSpeed());
-    game.bus.on('selectionChanged', () => {
-      this.refreshList();
-      this.renderInfo();
+    const close = button('✕', 'icon-btn close', () => this.toggleTab(null));
+    close.setAttribute('aria-label', 'Schließen');
+    const sheetHead = el('div', 'sheet-head');
+    sheetHead.append(this.sheetTitle, close);
+    this.sheet.append(sheetHead, this.sheetBody);
+
+    root.append(this.buildTopBar(), this.sheet, this.info.root, this.buildDock(), this.toasts);
+    for (const panel of [this.sheet, this.info.root]) {
+      panel.addEventListener('pointerdown', () => (this.pressing = true));
+    }
+    const release = () => {
+      if (!this.pressing) return;
+      this.pressing = false;
+      // Erst nach dem click-Ereignis neu zeichnen.
+      if (this.pendingRender) setTimeout(() => this.refreshAll(), 0);
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    this.toggleTab(null);
+
+    const b = game.bus;
+    b.on('speedChanged', () => this.refreshSpeed());
+    b.on('selectionChanged', () => {
+      this.info.render();
+      if (this.openTab === 'system') this.renderSheet();
     });
+    b.on('stateChanged', () => this.refreshAll());
+    b.on('stateReplaced', () => this.refreshAll());
+    b.on('monthlyReport', () => this.refreshAll());
+    b.on('facilityCompleted', ({ id, level }) => {
+      this.notify(`${getFacility(id).icon} ${getFacility(id).name} Stufe ${level} fertiggestellt`, 'good');
+      this.refreshAll();
+    });
+    b.on('warning', ({ text }) => this.notify(text, 'warn'));
     window.addEventListener('keydown', (e) => this.onKey(e));
+
     this.refreshSpeed();
-    this.refreshList();
-    this.renderInfo();
+    this.refreshAll();
+  }
+
+  setVisible(v: boolean): void {
+    this.root.classList.toggle('hidden', !v);
   }
 
   private buildTopBar(): HTMLElement {
     const bar = el('header', 'topbar');
-    const title = el('div', 'title');
-    title.innerHTML = 'A Star Named <span>Sun</span>';
 
+    const res = el('div', 'resources card');
+    const item = (icon: string, label: string, value: HTMLElement, extra?: HTMLElement) => {
+      const d = el('div', 'res');
+      d.title = label;
+      const v = el('div', 'res-val');
+      v.append(value);
+      if (extra) v.append(extra);
+      d.append(el('span', 'res-icon', icon), v);
+      return d;
+    };
+    res.append(
+      item('💰', 'Kontostand und Monatssaldo', this.resFunds, this.resBalance),
+      item('⭐', 'Prestige', this.resPrestige),
+      item('🔬', 'Forschungspunkte', this.resResearch),
+    );
+
+    const time = el('div', 'time card');
     const speeds = el('div', 'speeds');
     const labels = ['❚❚', '▶', '▶▶', '▶▶▶', '⏩'];
     SPEEDS.forEach((s, i) => {
-      const b = el('button', 'speed', labels[i]);
-      b.title = s === 0 ? 'Pause (Leertaste)' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde (Taste ${i})`;
-      b.addEventListener('click', () => this.game.setSpeed(i as SpeedLevel));
+      const b = button(labels[i], 'speed', () => this.game.setSpeed(i as SpeedLevel));
+      b.title = s === 0 ? 'Pause' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde`;
+      b.setAttribute('aria-label', b.title);
       this.speedButtons.push(b);
       speeds.append(b);
     });
+    time.append(this.dateEl, speeds);
 
-    const menu = el('div', 'menu');
-    const save = el('button', 'btn', 'Speichern');
-    save.addEventListener('click', () => {
-      this.actions.save();
-      this.notify('Spiel gespeichert');
-    });
-    const reset = el('button', 'btn', 'Neues Spiel');
-    reset.addEventListener('click', () => {
-      if (confirm('Neues Spiel starten? Nicht gespeicherter Fortschritt geht verloren.')) this.actions.newGame();
-    });
-    menu.append(save, reset);
-
-    bar.append(title, this.dateEl, speeds, menu);
+    bar.append(res, time);
     return bar;
   }
 
-  private buildList(): HTMLElement {
-    this.list.append(el('h3', undefined, 'Sonnensystem'));
-    const ul = el('ul');
-    const addItem = (b: BodyDef, depth: number) => {
-      const li = el('li', `depth-${depth}`);
-      li.dataset.id = b.id;
-      const dot = el('span', 'dot');
-      dot.style.background = `#${b.color.toString(16).padStart(6, '0')}`;
-      li.append(dot, document.createTextNode(b.name));
-      li.addEventListener('click', () => this.game.select(b.id));
-      ul.append(li);
-    };
-    for (const b of BODIES) {
-      if (b.kind === 'moon') continue;
-      addItem(b, 0);
-      for (const m of moonsOf(b.id)) addItem(m, 1);
+  private buildDock(): HTMLElement {
+    const dock = el('nav', 'dock card');
+    for (const t of this.tabs) {
+      const b = el('button', 'dock-btn');
+      b.type = 'button';
+      b.append(el('span', 'dock-icon', t.icon), el('span', 'dock-label', t.label));
+      b.addEventListener('click', () => this.toggleTab(this.openTab === t.id ? null : t.id));
+      this.dockButtons.set(t.id, b);
+      dock.append(b);
     }
-    this.list.append(ul);
-    return this.list;
+    return dock;
   }
 
-  private buildHelp(): HTMLElement {
-    const help = el('div', 'help');
-    help.innerHTML =
-      '<b>Linke Maus</b> drehen · <b>Rechte Maus</b> verschieben · <b>Mausrad</b> zoomen · ' +
-      '<b>Klick</b> auswählen · <b>Leertaste</b> Pause · <b>1–4</b> Tempo · <b>Esc</b> abwählen';
-    return help;
+  private toggleTab(id: TabId | null): void {
+    this.openTab = id;
+    this.sheet.classList.toggle('hidden', !id);
+    this.root.classList.toggle('sheet-open', !!id);
+    for (const [tid, b] of this.dockButtons) b.classList.toggle('active', tid === id);
+    this.renderSheet();
+  }
+
+  /** Auf schmalen Bildschirmen (iPad hochkant) Panel schließen, damit die Infokarte sichtbar wird. */
+  private onBodyPicked(): void {
+    if (window.innerWidth < 1000) this.toggleTab(null);
+  }
+
+  private renderSheet(): void {
+    const tab = this.tabs.find((t) => t.id === this.openTab);
+    if (!tab) return;
+    this.sheetTitle.textContent = tab.title;
+    tab.panel.render();
+    if (this.sheetBody.firstChild !== tab.panel.root) this.sheetBody.replaceChildren(tab.panel.root);
+  }
+
+  private refreshAll(): void {
+    this.refreshResources();
+    if (this.pressing) {
+      this.pendingRender = true;
+      return;
+    }
+    this.pendingRender = false;
+    this.renderSheet();
+    this.info.render();
+  }
+
+  private refreshResources(): void {
+    const s = this.game.state;
+    if (!s.nationId) return;
+    this.resFunds.textContent = money(s.funds);
+    this.resFunds.classList.toggle('neg', s.funds < 0);
+    const bal = computeMonth(s).balance;
+    this.resBalance.textContent = `${signedMoney(bal)}/Monat`;
+    this.resBalance.className = bal >= 0 ? 'pos' : 'neg';
+    this.resPrestige.textContent = fmt(s.prestige);
+    this.resResearch.textContent = fmt(s.research);
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (e.target instanceof HTMLInputElement) return;
+    if (e.target instanceof HTMLInputElement || this.root.classList.contains('hidden')) return;
     if (e.code === 'Space') {
       e.preventDefault();
       this.game.togglePause();
     } else if (/^Digit[0-4]$/.test(e.code)) {
       this.game.setSpeed(Number(e.code.slice(5)) as SpeedLevel);
     } else if (e.code === 'Escape') {
-      this.game.select(null);
+      if (this.openTab) this.toggleTab(null);
+      else this.game.select(null);
     }
   }
 
@@ -131,90 +204,24 @@ export class Hud {
     this.speedButtons.forEach((b, i) => b.classList.toggle('active', i === this.game.state.speed));
   }
 
-  private refreshList(): void {
-    for (const li of this.list.querySelectorAll('li')) {
-      li.classList.toggle('active', li.dataset.id === this.game.state.selectedBody);
-    }
-  }
-
-  notify(text: string): void {
-    this.toast.textContent = text;
-    this.toast.classList.add('show');
-    setTimeout(() => this.toast.classList.remove('show'), 1800);
-  }
-
-  private renderInfo(): void {
-    const id = this.game.state.selectedBody;
-    this.info.classList.toggle('hidden', !id);
-    this.info.replaceChildren();
-    if (!id) return;
-    const b = getBody(id);
-    const jd = this.game.state.jd;
-
-    const head = el('div', 'info-head');
-    const dot = el('span', 'dot big');
-    dot.style.background = `#${b.color.toString(16).padStart(6, '0')}`;
-    const titles = el('div');
-    titles.append(el('h2', undefined, b.name), el('div', 'kind', b.parent && b.kind === 'moon' ? `Mond von ${getBody(b.parent).name}` : KIND_DE[b.kind]));
-    head.append(dot, titles);
-
-    const dl = el('dl');
-    const row = (k: string, v: string, live = false) => {
-      const dd = el('dd', live ? 'live' : undefined, v);
-      dl.append(el('dt', undefined, k), dd);
-      return dd;
-    };
-    row('Radius', `${fmt(b.radiusKm)} km`);
-    row('Schwerkraft', `${fmt(b.gravity, b.gravity < 0.1 ? 3 : 2)} g`);
-    const period = orbitalPeriodDays(b);
-    if (period) row('Umlaufzeit', formatPeriod(period));
-    this.live = null;
-    if (b.kind !== 'star') {
-      this.live = {
-        id,
-        sun: row('Abstand zur Sonne', '', true),
-        earth: id !== 'earth' ? row('Abstand zur Erde', '', true) : null,
-      };
-      this.updateLive(jd);
-    }
-
-    this.info.append(head, dl, el('p', 'desc', b.description));
-
-    const moons = moonsOf(id);
-    if (moons.length) {
-      const wrap = el('div', 'moons');
-      wrap.append(el('h4', undefined, 'Monde'));
-      for (const m of moons) {
-        const chip = el('button', 'chip', m.name);
-        chip.addEventListener('click', () => this.game.select(m.id));
-        wrap.append(chip);
-      }
-      this.info.append(wrap);
-    }
-    if (b.parent && b.kind === 'moon') {
-      const back = el('button', 'chip', `← ${getBody(b.parent).name}`);
-      back.addEventListener('click', () => this.game.select(b.parent));
-      this.info.append(back);
-    }
-  }
-
-  private updateLive(jd: number): void {
-    if (!this.live) return;
-    const p = heliocentricAu(this.live.id, jd);
-    this.live.sun.textContent = `${fmt(Math.hypot(p.x, p.y, p.z), 3)} AE`;
-    if (this.live.earth) {
-      const d = distance(p, heliocentricAu('earth', jd));
-      this.live.earth.textContent = d < 0.05 ? `${fmt(d * AU_KM)} km` : `${fmt(d, 3)} AE`;
-    }
+  notify(text: string, kind: 'info' | 'good' | 'warn' = 'info'): void {
+    const t = el('div', `toast ${kind}`, text);
+    this.toasts.append(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => {
+      t.classList.remove('show');
+      setTimeout(() => t.remove(), 400);
+    }, kind === 'warn' ? 5000 : 3000);
+    while (this.toasts.children.length > 4) this.toasts.firstChild!.remove();
   }
 
   /** Pro Frame aufgerufen. */
   update(nowMs: number): void {
     this.dateEl.textContent = formatDate(this.game.state.jd);
-    // Live-Werte (Abstände) nur 4× pro Sekunde aktualisieren.
-    if (nowMs - this.lastInfoUpdate > 250) {
-      this.lastInfoUpdate = nowMs;
-      this.updateLive(this.game.state.jd);
+    if (nowMs - this.lastTick > 250) {
+      this.lastTick = nowMs;
+      this.info.tick?.();
+      this.tabs.find((t) => t.id === this.openTab)?.panel.tick?.();
     }
   }
 }

@@ -15,8 +15,18 @@ describe('Kalender', () => {
 });
 
 describe('Game-Loop', () => {
+  it('Zeit läuft erst nach der Nationswahl', () => {
+    const g = new Game();
+    g.update(1);
+    expect(g.state.jd).toBe(START_JD);
+    g.chooseNation('usa');
+    g.update(0.2);
+    expect(g.state.jd).toBeGreaterThan(START_JD);
+  });
+
   it('Pause hält die Zeit an', () => {
     const g = new Game();
+    g.chooseNation('usa');
     g.setSpeed(0);
     g.update(10);
     expect(g.state.jd).toBe(START_JD);
@@ -24,6 +34,7 @@ describe('Game-Loop', () => {
 
   it('1x = 1 Tag pro Sekunde, 20x = 20 Tage pro Sekunde', () => {
     const g = new Game();
+    g.chooseNation('usa');
     g.setSpeed(1);
     g.update(0.2);
     expect(g.state.jd - START_JD).toBeCloseTo(0.2);
@@ -75,5 +86,14 @@ describe('Speichern', () => {
     expect(deserialize('nicht json')).toBeNull();
     expect(deserialize('{"jd":1,"version":999}')).toBeNull();
     expect(deserialize(serialize(createInitialState()))).not.toBeNull();
+  });
+
+  it('Spielstände der Version 1 werden migriert (Nation neu wählen)', () => {
+    const s = deserialize('{"version":1,"jd":2440000,"speed":2,"lastSpeed":2,"selectedBody":"mars"}')!;
+    expect(s.version).toBe(2);
+    expect(s.jd).toBe(2440000);
+    expect(s.selectedBody).toBe('mars');
+    expect(s.nationId).toBeNull();
+    expect(s.facilities.hq.level).toBe(1);
   });
 });
