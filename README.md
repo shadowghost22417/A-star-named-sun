@@ -25,9 +25,10 @@ npm test           # Unit-Tests (Vitest)
 npm run build      # Typecheck + Produktions-Build nach dist/
 ```
 
-**Online spielen:** Jeder Push auf `main` wird per GitHub Actions getestet, gebaut und auf
-GitHub Pages veröffentlicht (https://shadowghost22417.github.io/A-star-named-sun/).
-Einmalig nötig: *Settings → Pages → Source: GitHub Actions*.
+**Online spielen:** Jeder Push auf `main` wird per GitHub Actions getestet, gebaut und in den
+Branch `gh-pages` geschrieben, den GitHub Pages ausliefert
+(https://shadowghost22417.github.io/A-star-named-sun/).
+Einmalig nötig: *Settings → Pages → Deploy from a branch → `gh-pages` / `(root)`*.
 
 **Steuerung:** Linke Maus drehen · Rechte Maus verschieben · Mausrad zoomen · Klick auswählen ·
 Leertaste Pause · 1–4 Tempo · Esc abwählen
