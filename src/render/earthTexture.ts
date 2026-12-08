@@ -27,7 +27,14 @@ export interface EarthTextureOptions {
   highlight?: Map<string, number>;
   /** Diese Ländercodes werden besonders kräftig gezeichnet */
   emphasize?: Set<string>;
+  /** 'mono' für den Auswahl-Globus, 'natural' (gedämpfte Naturtöne) für die Systemkarte */
+  palette?: 'mono' | 'natural';
 }
+
+const PALETTES = {
+  mono: { oceanPole: '#07090c', oceanEq: '#10151b', land: '#22262c', ice: '#2c3036', grid: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.10)' },
+  natural: { oceanPole: '#0c1824', oceanEq: '#1a3247', land: '#4a5443', ice: '#b9bec2', grid: 'rgba(255,255,255,0)', border: 'rgba(0,0,0,0.25)' },
+};
 
 const hex = (c: number, a = 1) =>
   `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
@@ -39,17 +46,18 @@ export function drawEarthCanvas(opts: EarthTextureOptions = {}): HTMLCanvasEleme
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
+  const pal = PALETTES[opts.palette ?? 'mono'];
 
   // Ozean: dunkler zu den Polen
   const ocean = ctx.createLinearGradient(0, 0, 0, H);
-  ocean.addColorStop(0, '#0d2a4a');
-  ocean.addColorStop(0.5, '#174a7c');
-  ocean.addColorStop(1, '#0d2a4a');
+  ocean.addColorStop(0, pal.oceanPole);
+  ocean.addColorStop(0.5, pal.oceanEq);
+  ocean.addColorStop(1, pal.oceanPole);
   ctx.fillStyle = ocean;
   ctx.fillRect(0, 0, W, H);
 
   // Gradnetz
-  ctx.strokeStyle = 'rgba(160,200,255,0.08)';
+  ctx.strokeStyle = pal.grid;
   ctx.lineWidth = 1;
   for (let lon = -180; lon <= 180; lon += 30) {
     const x = ((lon + 180) / 360) * W;
@@ -95,11 +103,11 @@ export function drawEarthCanvas(opts: EarthTextureOptions = {}): HTMLCanvasEleme
 
     const hl = opts.highlight?.get(id);
     const strong = opts.emphasize?.has(id);
-    if (hl !== undefined) ctx.fillStyle = hex(hl, strong ? 0.95 : 0.55);
-    else if (f.properties?.name === 'Antarctica') ctx.fillStyle = '#d6e2ea';
-    else ctx.fillStyle = '#3f6b45';
+    if (hl !== undefined) ctx.fillStyle = hex(hl);
+    else if (f.properties?.name === 'Antarctica') ctx.fillStyle = pal.ice;
+    else ctx.fillStyle = pal.land;
     ctx.fill('evenodd');
-    ctx.strokeStyle = strong ? 'rgba(255,255,255,0.9)' : 'rgba(10,20,15,0.45)';
+    ctx.strokeStyle = strong ? 'rgba(255,255,255,0.95)' : pal.border;
     ctx.lineWidth = strong ? 2 : 1;
     ctx.stroke();
   }

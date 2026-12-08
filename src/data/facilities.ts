@@ -21,7 +21,8 @@ export interface FacilityLevel {
 export interface FacilityDef {
   id: FacilityId;
   name: string;
-  icon: string;
+  /** Name des Linien-Icons (siehe ui/icons.ts) */
+  icon: 'hq' | 'lab' | 'launchpad' | 'assembly' | 'tracking' | 'astronauts' | 'press';
   description: string;
   levels: [FacilityLevel, FacilityLevel, FacilityLevel];
 }
@@ -30,7 +31,7 @@ export const MAX_FACILITY_LEVEL = 3;
 
 export const FACILITIES: FacilityDef[] = [
   {
-    id: 'hq', name: 'Verwaltung', icon: '🏛️',
+    id: 'hq', name: 'Verwaltung', icon: 'hq',
     description: 'Koordiniert das Programm. Ihre Stufe begrenzt die Stufe aller anderen Anlagen.',
     levels: [
       { cost: 0, days: 0, upkeep: 2, budgetBonus: 0, effect: 'Anlagen bis Stufe 1' },
@@ -39,7 +40,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'lab', name: 'Forschungslabor', icon: '🔬',
+    id: 'lab', name: 'Forschungslabor', icon: 'lab',
     description: 'Erzeugt Forschungspunkte für den Technologiebaum.',
     levels: [
       { cost: 40, days: 120, upkeep: 2, research: 8, effect: '+8 Forschung/Monat' },
@@ -48,7 +49,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'launchpad', name: 'Startrampe', icon: '🚀',
+    id: 'launchpad', name: 'Startrampe', icon: 'launchpad',
     description: 'Hier heben deine Raketen ab. Höhere Stufen tragen schwerere Raketen.',
     levels: [
       { cost: 0, days: 0, upkeep: 2, effect: 'Kleine Raketen, 1 Start/Monat' },
@@ -57,7 +58,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'assembly', name: 'Montagehalle', icon: '🏗️',
+    id: 'assembly', name: 'Montagehalle', icon: 'assembly',
     description: 'Baut Raketen und Nutzlasten zusammen.',
     levels: [
       { cost: 0, days: 0, upkeep: 2, effect: '1 Rakete gleichzeitig in Montage' },
@@ -66,7 +67,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'tracking', name: 'Bodenstation', icon: '📡',
+    id: 'tracking', name: 'Bodenstation', icon: 'tracking',
     description: 'Verfolgt Missionen und empfängt Daten. Nötig für Flüge über den Erdorbit hinaus.',
     levels: [
       { cost: 30, days: 90, upkeep: 1, research: 2, effect: 'Erdorbit-Missionen, +2 Forschung/Monat' },
@@ -75,7 +76,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'astronauts', name: 'Astronautenzentrum', icon: '🧑‍🚀',
+    id: 'astronauts', name: 'Astronautenzentrum', icon: 'astronauts',
     description: 'Trainiert die Besatzungen für bemannte Missionen.',
     levels: [
       { cost: 60, days: 180, upkeep: 2, effect: 'Bemannte Orbitflüge (2 Crews)' },
@@ -84,7 +85,7 @@ export const FACILITIES: FacilityDef[] = [
     ],
   },
   {
-    id: 'press', name: 'Pressezentrum', icon: '📰',
+    id: 'press', name: 'Pressezentrum', icon: 'press',
     description: 'Begeistert die Öffentlichkeit. Prestige erhöht den Staatshaushalt.',
     levels: [
       { cost: 25, days: 60, upkeep: 1, prestige: 1, effect: '+1 Prestige/Monat' },

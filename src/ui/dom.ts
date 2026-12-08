@@ -1,3 +1,5 @@
+import { calendarFromJd, START_JD } from '../core/calendar';
+
 /** Kleine DOM-Helfer für das HTML-Overlay. */
 
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -40,4 +42,17 @@ export function formatDuration(days: number): string {
   if (days < 60) return `${Math.ceil(days)} Tage`;
   if (days < 730) return `${Math.round(days / 30.44)} Monate`;
   return `${fmt(days / 365.25, 1)} Jahre`;
+}
+
+const MONTHS_SHORT = ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ'];
+
+/** Datumsstempel im Stil eines Flugprotokolls: „03 JAN 1958“. */
+export function dateStamp(jd: number): string {
+  const c = calendarFromJd(jd);
+  return `${String(c.day).padStart(2, '0')} ${MONTHS_SHORT[c.month - 1]} ${c.year}`;
+}
+
+/** Missionstage seit Programmstart. */
+export function missionDay(jd: number): number {
+  return Math.max(0, Math.floor(jd - START_JD));
 }

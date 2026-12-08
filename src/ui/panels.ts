@@ -6,6 +6,7 @@ import { computeMonth } from '../sim/economy';
 import { AU_KM, distance, heliocentricAu, orbitalPeriodDays } from '../sim/orbits';
 import { buildProgress, upgradeInfo, type BuildBlocker } from '../sim/spacecenter';
 import { button, cssColor, el, fmt, formatDuration, isTouch, money, signedMoney } from './dom';
+import { icon, iconButton } from './icons';
 
 /** Ein Panel rendert seinen Inhalt neu bei `render()`; `tick()` aktualisiert Live-Werte. */
 export interface Panel {
@@ -62,7 +63,7 @@ export class BodiesPanel implements Panel {
 // ---------------------------------------------------------------------------
 
 export class InfoPanel implements Panel {
-  readonly root = el('aside', 'info card');
+  readonly root = el('aside', 'info panel');
   private live: { id: string; sun: HTMLElement; earth: HTMLElement | null } | null = null;
 
   constructor(private game: Game) {}
@@ -75,8 +76,7 @@ export class InfoPanel implements Panel {
     if (!id) return;
     const b = getBody(id);
 
-    const close = button('✕', 'icon-btn close', () => this.game.select(null));
-    close.setAttribute('aria-label', 'Schließen');
+    const close = iconButton('close', 'Schließen', 'icon-btn', () => this.game.select(null));
     const head = el('div', 'info-head');
     const dot = el('span', 'dot big');
     dot.style.background = cssColor(b.color);
@@ -109,7 +109,7 @@ export class InfoPanel implements Panel {
     if (id === 'earth' && this.game.state.nationId) {
       const n = getNation(this.game.state.nationId);
       const site = el('p', 'site');
-      site.innerHTML = `<b>Dein Raumfahrtzentrum:</b> ${n.site.name}`;
+      site.append(el('span', 'muted', 'Raumfahrtzentrum'), el('span', undefined, n.site.name));
       this.root.append(site);
     }
 
@@ -121,7 +121,9 @@ export class InfoPanel implements Panel {
       this.root.append(wrap);
     }
     if (b.kind === 'moon') {
-      this.root.append(button(`← ${getBody(b.parent!).name}`, 'chip', () => this.game.select(b.parent)));
+      const back = button('', 'chip', () => this.game.select(b.parent));
+      back.append(icon('back'), el('span', undefined, getBody(b.parent!).name));
+      this.root.append(back);
     }
     this.tick();
   }
@@ -173,10 +175,12 @@ export class SpaceCenterPanel implements Panel {
       for (let i = 1; i <= MAX_FACILITY_LEVEL; i++) pips.append(el('i', i <= fs.level ? 'on' : fs.building && i === fs.level + 1 ? 'wip' : ''));
       const name = el('div', 'facility-name');
       name.append(el('b', undefined, f.name), pips);
-      head.append(el('span', 'facility-icon', f.icon), name);
+      const ic = el('span', 'facility-icon');
+      ic.append(icon(f.icon));
+      head.append(ic, name);
       card.append(head);
 
-      const current = fs.level > 0 ? f.levels[fs.level - 1].effect : 'Noch nicht gebaut';
+      const current = fs.level > 0 ? f.levels[fs.level - 1].effect : fs.building ? f.levels[0].effect : 'Noch nicht gebaut';
       card.append(el('p', 'effect', current));
 
       if (fs.building) {
@@ -301,20 +305,19 @@ export class MenuPanel implements Panel {
     if (s.nationId) {
       const n = getNation(s.nationId);
       const head = el('div', 'nation-head');
-      const sw = el('span', 'swatch');
-      sw.style.background = cssColor(n.color);
       const t = el('div');
       t.append(el('b', undefined, n.agency), el('div', 'muted', `${n.name} · ${n.site.name}`));
-      head.append(sw, t);
+      head.append(el('span', 'code', n.code), t);
       parts.push(head);
     }
     const actions = el('div', 'menu-actions');
-    actions.append(
-      button('💾 Spiel speichern', 'wide', () => this.actions.save()),
-      button('🌍 Neues Spiel', 'wide danger', () => {
-        if (confirm('Neues Spiel starten? Nicht gespeicherter Fortschritt geht verloren.')) this.actions.newGame();
-      }),
-    );
+    const save = button('', 'wide', () => this.actions.save());
+    save.append(icon('save'), el('span', undefined, 'Spiel speichern'));
+    const fresh = button('', 'wide', () => {
+      if (confirm('Neues Spiel starten? Nicht gespeicherter Fortschritt geht verloren.')) this.actions.newGame();
+    });
+    fresh.append(icon('globe'), el('span', undefined, 'Neues Spiel'));
+    actions.append(save, fresh);
     parts.push(actions);
 
     const help = el('div', 'controls-help');

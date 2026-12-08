@@ -1,6 +1,7 @@
 import { NATIONS, getNation, launchCostFactor } from '../data/nations';
 import { GlobeView } from '../render/GlobeView';
-import { button, cssColor, el, fmt, money } from './dom';
+import { button, el, fmt, money } from './dom';
+import { icon } from './icons';
 
 /**
  * Startbildschirm: Nation auf dem Globus oder in der Liste wählen.
@@ -9,7 +10,7 @@ import { button, cssColor, el, fmt, money } from './dom';
 export class NationSelect {
   private root = el('div', 'nation-select');
   private globe: GlobeView;
-  private card = el('div', 'nation-card card');
+  private card = el('div', 'nation-card panel');
   private chips = new Map<string, HTMLButtonElement>();
   private selected: string | null = null;
 
@@ -22,15 +23,13 @@ export class NationSelect {
 
     const header = el('header', 'ns-header');
     const title = el('h1');
-    title.innerHTML = 'A Star Named <span>Sun</span>';
-    header.append(title, el('p', undefined, '1. Oktober 1957 – das Raumfahrtzeitalter beginnt. Wähle deine Nation.'));
+    title.textContent = 'A Star Named Sun';
+    header.append(el('p', 'kicker', '01 Okt 1957'), title, el('p', undefined, 'Das Raumfahrtzeitalter beginnt. Wähle deine Nation.'));
 
     const list = el('div', 'nation-list');
     for (const n of NATIONS) {
       const b = button('', 'nation-chip', () => this.select(n.id));
-      const sw = el('span', 'swatch');
-      sw.style.background = cssColor(n.color);
-      b.append(sw, el('span', undefined, n.name));
+      b.append(el('span', 'code', n.code), el('span', undefined, n.name));
       this.chips.set(n.id, b);
       list.append(b);
     }
@@ -54,11 +53,9 @@ export class NationSelect {
     }
     const n = getNation(this.selected);
     const head = el('div', 'nation-head');
-    const sw = el('span', 'swatch big');
-    sw.style.background = cssColor(n.color);
     const t = el('div');
-    t.append(el('h2', undefined, n.name), el('div', 'muted', n.agency));
-    head.append(sw, t);
+    t.append(el('span', 'code big', n.code), el('h2', undefined, n.name), el('div', 'muted', n.agency));
+    head.append(t);
 
     const pct = (v: number) => `${fmt(v * 100)} %`;
     const stats: [string, string][] = [
@@ -73,7 +70,8 @@ export class NationSelect {
     const dl = el('dl');
     for (const [k, v] of stats) dl.append(el('dt', undefined, k), el('dd', undefined, v));
 
-    const go = button('Programm starten 🚀', 'primary big', () => this.confirm());
+    const go = button('', 'primary big', () => this.confirm());
+    go.append(el('span', undefined, 'Programm starten'), icon('arrowRight'));
     this.card.replaceChildren(head, el('p', 'perk', n.perk), dl, go);
   }
 

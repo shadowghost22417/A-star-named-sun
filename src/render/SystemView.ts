@@ -40,7 +40,7 @@ export class SystemView {
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(0x02030a);
+    this.renderer.setClearColor(0x050608);
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
@@ -58,8 +58,8 @@ export class SystemView {
     this.controls.zoomSpeed = 1.4;
 
     this.selectionRing = new THREE.Mesh(
-      new THREE.RingGeometry(1, 1.04, 96),
-      new THREE.MeshBasicMaterial({ color: 0x7fd4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
+      new THREE.RingGeometry(1, 1.025, 128),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
     );
     this.selectionRing.visible = false;
     this.scene.add(this.selectionRing);
@@ -132,7 +132,7 @@ export class SystemView {
       }
       moonOrbit = new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0x5a6a88, transparent: true, opacity: 0.35 }),
+        new THREE.LineBasicMaterial({ color: 0x8a9099, transparent: true, opacity: 0.25 }),
       );
       this.scene.add(moonOrbit);
     }
@@ -150,7 +150,7 @@ export class SystemView {
       const p = positionFromElements(def.elements!, 2451545 + (k / N) * period);
       pts.push(eclipticToThree(compressAu(p)));
     }
-    const color = def.kind === 'dwarf' ? 0x50586a : 0x3a5a8c;
+    const color = def.kind === 'dwarf' ? 0x2c3036 : 0x3d424a;
     return new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(pts),
       new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }),
@@ -227,8 +227,8 @@ export class SystemView {
     mat.map?.dispose();
     const nation = nationId ? getNation(nationId) : null;
     const highlight = new Map<string, number>();
-    if (nation) for (const c of nation.countries) highlight.set(c, nation.color);
-    mat.map = makeEarthTexture({ width: 1024, highlight });
+    if (nation) for (const c of nation.countries) highlight.set(c, 0xd8d4ca);
+    mat.map = makeEarthTexture({ width: 1024, highlight, palette: 'natural' });
     mat.color.set(0xffffff);
     mat.needsUpdate = true;
 
@@ -242,7 +242,7 @@ export class SystemView {
       new THREE.MeshBasicMaterial({ color: 0xffffff }),
     );
     pin.position.y = 0.17;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: nation.color }));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     head.position.y = 0.38;
     g.add(pin, head);
     g.position.copy(latLonToVector(nation.site.lat, nation.site.lon, r));

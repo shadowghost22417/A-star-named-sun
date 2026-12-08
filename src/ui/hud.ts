@@ -1,8 +1,8 @@
-import { formatDate } from '../core/calendar';
 import { SPEEDS, type Game, type SpeedLevel } from '../core/game';
 import { getFacility } from '../data/facilities';
 import { computeMonth } from '../sim/economy';
-import { button, el, fmt, money, signedMoney } from './dom';
+import { dateStamp, el, fmt, missionDay } from './dom';
+import { icon, iconButton, type IconName } from './icons';
 import {
   BodiesPanel, FinancePanel, InfoPanel, MenuPanel, SpaceCenterPanel,
   type MenuActions, type Panel,
@@ -12,24 +12,27 @@ type TabId = 'system' | 'center' | 'finance' | 'menu';
 
 interface Tab {
   id: TabId;
-  icon: string;
+  icon: IconName;
   label: string;
   title: string;
   panel: Panel;
 }
+
+const SPEED_ICONS: IconName[] = ['pause', 'play1', 'play2', 'play3', 'play4'];
 
 /**
  * HTML-Overlay, ausgelegt auf das iPad: Ressourcen- und Zeitleiste oben,
  * Tab-Leiste unten, ausklappbares Seitenpanel links, Infokarte rechts.
  */
 export class Hud {
-  private resFunds = el('strong');
-  private resBalance = el('small');
-  private resPrestige = el('strong');
-  private resResearch = el('strong');
-  private dateEl = el('div', 'date');
+  private resFunds = el('span', 'num');
+  private resBalance = el('span', 'delta');
+  private resPrestige = el('span', 'num');
+  private resResearch = el('span', 'num');
+  private dateEl = el('span', 'clock-date');
+  private dayEl = el('span', 'clock-day');
   private speedButtons: HTMLButtonElement[] = [];
-  private sheet = el('section', 'sheet card');
+  private sheet = el('section', 'sheet panel');
   private sheetTitle = el('h3');
   private sheetBody = el('div', 'sheet-scroll');
   private dockButtons = new Map<TabId, HTMLButtonElement>();
@@ -45,16 +48,14 @@ export class Hud {
   constructor(private root: HTMLElement, private game: Game, actions: MenuActions) {
     this.info = new InfoPanel(game);
     this.tabs = [
-      { id: 'system', icon: '🪐', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
-      { id: 'center', icon: '🏭', label: 'Zentrum', title: 'Raumfahrtzentrum', panel: new SpaceCenterPanel(game) },
-      { id: 'finance', icon: '💰', label: 'Finanzen', title: 'Finanzen', panel: new FinancePanel(game) },
-      { id: 'menu', icon: '☰', label: 'Menü', title: 'Menü', panel: new MenuPanel(game, actions) },
+      { id: 'system', icon: 'system', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
+      { id: 'center', icon: 'center', label: 'Zentrum', title: 'Raumfahrtzentrum', panel: new SpaceCenterPanel(game) },
+      { id: 'finance', icon: 'finance', label: 'Finanzen', title: 'Finanzen', panel: new FinancePanel(game) },
+      { id: 'menu', icon: 'menu', label: 'Menü', title: 'Menü', panel: new MenuPanel(game, actions) },
     ];
 
-    const close = button('✕', 'icon-btn close', () => this.toggleTab(null));
-    close.setAttribute('aria-label', 'Schließen');
-    const sheetHead = el('div', 'sheet-head');
-    sheetHead.append(this.sheetTitle, close);
+    const sheetHead = el('div', 'panel-head');
+    sheetHead.append(this.sheetTitle, iconButton('close', 'Schließen', 'icon-btn', () => this.toggleTab(null)));
     this.sheet.append(sheetHead, this.sheetBody);
 
     root.append(this.buildTopBar(), this.sheet, this.info.root, this.buildDock(), this.toasts);
@@ -81,7 +82,7 @@ export class Hud {
     b.on('stateReplaced', () => this.refreshAll());
     b.on('monthlyReport', () => this.refreshAll());
     b.on('facilityCompleted', ({ id, level }) => {
-      this.notify(`${getFacility(id).icon} ${getFacility(id).name} Stufe ${level} fertiggestellt`, 'good');
+      this.notify(`${getFacility(id).name} · Stufe ${level} fertiggestellt`, 'good');
       this.refreshAll();
     });
     b.on('warning', ({ text }) => this.notify(text, 'warn'));
@@ -98,44 +99,46 @@ export class Hud {
   private buildTopBar(): HTMLElement {
     const bar = el('header', 'topbar');
 
-    const res = el('div', 'resources card');
-    const item = (icon: string, label: string, value: HTMLElement, extra?: HTMLElement) => {
+    const res = el('div', 'resources panel');
+    const item = (name: IconName, label: string, value: HTMLElement, extra?: HTMLElement) => {
       const d = el('div', 'res');
       d.title = label;
-      const v = el('div', 'res-val');
-      v.append(value);
-      if (extra) v.append(extra);
-      d.append(el('span', 'res-icon', icon), v);
+      const text = el('div', 'res-text');
+      text.append(el('span', 'res-label', label), value);
+      if (extra) text.append(extra);
+      d.append(icon(name), text);
       return d;
     };
+    const funds = el('div', 'res-line');
+    funds.append(this.resFunds, this.resBalance);
     res.append(
-      item('💰', 'Kontostand und Monatssaldo', this.resFunds, this.resBalance),
-      item('⭐', 'Prestige', this.resPrestige),
-      item('🔬', 'Forschungspunkte', this.resResearch),
+      item('funds', 'Konto · Mio. $', funds),
+      item('prestige', 'Prestige', this.resPrestige),
+      item('research', 'Forschung', this.resResearch),
     );
 
-    const time = el('div', 'time card');
+    const time = el('div', 'time panel');
+    const clock = el('div', 'clock');
+    clock.append(this.dateEl, this.dayEl);
     const speeds = el('div', 'speeds');
-    const labels = ['❚❚', '▶', '▶▶', '▶▶▶', '⏩'];
     SPEEDS.forEach((s, i) => {
-      const b = button(labels[i], 'speed', () => this.game.setSpeed(i as SpeedLevel));
-      b.title = s === 0 ? 'Pause' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde`;
-      b.setAttribute('aria-label', b.title);
+      const label = s === 0 ? 'Pause' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde`;
+      const b = iconButton(SPEED_ICONS[i], label, 'speed', () => this.game.setSpeed(i as SpeedLevel));
       this.speedButtons.push(b);
       speeds.append(b);
     });
-    time.append(this.dateEl, speeds);
+    time.append(clock, speeds);
 
     bar.append(res, time);
     return bar;
   }
 
   private buildDock(): HTMLElement {
-    const dock = el('nav', 'dock card');
+    const dock = el('nav', 'dock panel');
     for (const t of this.tabs) {
       const b = el('button', 'dock-btn');
       b.type = 'button';
-      b.append(el('span', 'dock-icon', t.icon), el('span', 'dock-label', t.label));
+      b.append(icon(t.icon), el('span', 'dock-label', t.label));
       b.addEventListener('click', () => this.toggleTab(this.openTab === t.id ? null : t.id));
       this.dockButtons.set(t.id, b);
       dock.append(b);
@@ -178,11 +181,11 @@ export class Hud {
   private refreshResources(): void {
     const s = this.game.state;
     if (!s.nationId) return;
-    this.resFunds.textContent = money(s.funds);
+    this.resFunds.textContent = fmt(s.funds, 1);
     this.resFunds.classList.toggle('neg', s.funds < 0);
     const bal = computeMonth(s).balance;
-    this.resBalance.textContent = `${signedMoney(bal)}/Monat`;
-    this.resBalance.className = bal >= 0 ? 'pos' : 'neg';
+    this.resBalance.textContent = `${bal >= 0 ? '+' : '−'}${fmt(Math.abs(bal), 1)}/M`;
+    this.resBalance.classList.toggle('neg', bal < 0);
     this.resPrestige.textContent = fmt(s.prestige);
     this.resResearch.textContent = fmt(s.research);
   }
@@ -202,10 +205,12 @@ export class Hud {
 
   private refreshSpeed(): void {
     this.speedButtons.forEach((b, i) => b.classList.toggle('active', i === this.game.state.speed));
+    this.root.classList.toggle('paused', this.game.state.speed === 0);
   }
 
   notify(text: string, kind: 'info' | 'good' | 'warn' = 'info'): void {
-    const t = el('div', `toast ${kind}`, text);
+    const t = el('div', `toast ${kind}`);
+    t.append(el('span', 'toast-date', dateStamp(this.game.state.jd)), el('span', undefined, text));
     this.toasts.append(t);
     requestAnimationFrame(() => t.classList.add('show'));
     setTimeout(() => {
@@ -217,7 +222,9 @@ export class Hud {
 
   /** Pro Frame aufgerufen. */
   update(nowMs: number): void {
-    this.dateEl.textContent = formatDate(this.game.state.jd);
+    const jd = this.game.state.jd;
+    this.dateEl.textContent = dateStamp(jd);
+    this.dayEl.textContent = `Tag ${fmt(missionDay(jd))}`;
     if (nowMs - this.lastTick > 250) {
       this.lastTick = nowMs;
       this.info.tick?.();

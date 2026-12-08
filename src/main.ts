@@ -1,3 +1,8 @@
+import '@fontsource/jost/latin-400.css';
+import '@fontsource/jost/latin-500.css';
+import '@fontsource/jost/latin-600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
 import { Game, createInitialState } from './core/game';
 import { loadGame, saveGame } from './core/save';
 import { SystemView } from './render/SystemView';
@@ -14,7 +19,7 @@ let selecting = false;
 const hud = new Hud(document.getElementById('hud')!, game, {
   save: () => {
     saveGame(game.state);
-    hud.notify('💾 Spiel gespeichert', 'good');
+    hud.notify('Spiel gespeichert', 'good');
   },
   newGame: () => {
     game.replaceState(createInitialState());
@@ -41,7 +46,7 @@ view.onSelect = (id) => game.select(id);
 game.bus.on('selectionChanged', ({ bodyId }) => view.focus(bodyId));
 game.bus.on('year', ({ year }) => {
   saveGame(game.state);
-  hud.notify(`📅 ${year} – automatisch gespeichert`);
+  hud.notify(`Jahreswechsel ${year} · automatisch gespeichert`);
 });
 // Beim Verlassen der App (Home-Taste auf dem iPad) sichern.
 document.addEventListener('visibilitychange', () => {
