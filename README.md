@@ -1,1 +1,44 @@
-# A-star-named-sun
+# A Star Named Sun
+
+Ein 3D-Weltraum-RTS mit City-Builder-Elementen für den Browser. Du startest 1957 mit einer
+Nation zu Beginn des Raumfahrtzeitalters und erschließt über Jahrzehnte das Sonnensystem:
+forschen, Missionen starten, Außenposten Raum für Raum bauen und sie schließlich zu Städten
+mit Zonen ausbauen. Gegner sind Ressourcenknappheit und die Bedürfnisse deiner Bewohner –
+und der Wettlauf mit anderen Nationen um historische Meilensteine.
+
+Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+
+## Stand
+
+- **M0 – Fundament** ✅ Game-Loop, Ingame-Kalender ab 1. Oktober 1957, Pause und Tempostufen
+  (1/2/5/20 Tage pro Sekunde), Event-Bus, Speichern/Laden (localStorage, Autosave zum Jahreswechsel)
+- **M1 – Sonnensystem** ✅ 3D-Systemkarte mit Sonne, 8 Planeten, Ceres, Pluto und 10 Monden
+  auf echten Bahnen (JPL-Näherungselemente), Kamera mit Verfolgen, Auswahl und Infopanel
+- Als Nächstes: **M2 – Nation & Wirtschaft**
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev        # Dev-Server auf http://localhost:5173
+npm test           # Unit-Tests (Vitest)
+npm run build      # Typecheck + Produktions-Build nach dist/
+```
+
+**Steuerung:** Linke Maus drehen · Rechte Maus verschieben · Mausrad zoomen · Klick auswählen ·
+Leertaste Pause · 1–4 Tempo · Esc abwählen
+
+## Aufbau
+
+```
+src/
+  core/    Kalender, Game-Loop, Event-Bus, Speichern
+  data/    Spieldaten (Himmelskörper, später Techs, Nationen, Gebäude …)
+  sim/     Simulation ohne Darstellung (Bahnmechanik …)
+  render/  Three.js-Ansichten
+  ui/      HTML-Overlay
+tests/     Vitest-Tests der Simulation
+```
+
+Simulation und Darstellung sind strikt getrennt: `sim/` und `core/` laufen ohne Browser und
+sind vollständig testbar; der Renderer liest nur den Spielzustand.
