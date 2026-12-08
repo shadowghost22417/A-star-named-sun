@@ -1,26 +1,15 @@
-import { calendarFromJd, monthIndex, START_JD } from './calendar';
+import { calendarFromJd, monthIndex } from './calendar';
 import { EventBus } from './events';
+import { createInitialState, type GameState, type MonthlyReport, type SpeedLevel } from './state';
+import type { FacilityId } from '../data/facilities';
+import { settleMonth } from '../sim/economy';
+import { applyNation, completeConstruction, startUpgrade } from '../sim/spacecenter';
+
+export { createInitialState, STATE_VERSION } from './state';
+export type { GameState, SpeedLevel } from './state';
 
 /** Verfügbare Geschwindigkeitsstufen in Ingame-Tagen pro Echtzeit-Sekunde. */
 export const SPEEDS = [0, 1, 2, 5, 20] as const;
-export type SpeedLevel = 0 | 1 | 2 | 3 | 4;
-
-/** Kompletter, serialisierbarer Spielzustand. Wächst mit jedem Meilenstein. */
-export interface GameState {
-  version: number;
-  /** Aktuelle Ingame-Zeit als Julianisches Datum. */
-  jd: number;
-  speed: SpeedLevel;
-  /** Stufe vor dem Pausieren, um mit Leertaste fortzusetzen. */
-  lastSpeed: SpeedLevel;
-  selectedBody: string | null;
-}
-
-export const STATE_VERSION = 1;
-
-export function createInitialState(): GameState {
-  return { version: STATE_VERSION, jd: START_JD, speed: 1, lastSpeed: 1, selectedBody: 'earth' };
-}
 
 export interface GameEvents {
   /** Ein neuer Ingame-Tag hat begonnen (ganzzahliger Tageswechsel). */
@@ -29,6 +18,14 @@ export interface GameEvents {
   year: { year: number };
   speedChanged: { speed: SpeedLevel };
   selectionChanged: { bodyId: string | null };
+  monthlyReport: { report: MonthlyReport };
+  facilityCompleted: { id: FacilityId; level: number };
+  /** Kontostand, Anlagen o. Ä. haben sich außerhalb der Monatsabrechnung geändert */
+  stateChanged: Record<string, never>;
+  /** Neuer Spielstand geladen oder neues Spiel begonnen */
+  stateReplaced: Record<string, never>;
+  nationChosen: { nationId: string };
+  warning: { text: string };
 }
 
 /** Größter Simulationsschritt pro Tick (Tage), damit Tagesereignisse nicht übersprungen werden. */
@@ -39,10 +36,15 @@ export class Game {
 
   constructor(public state: GameState = createInitialState()) {}
 
+  /** Läuft die Zeit? Erst nach der Nationswahl. */
+  get running(): boolean {
+    return this.state.nationId !== null;
+  }
+
   /** Fortschritt um `dtSeconds` Echtzeit. */
   update(dtSeconds: number): void {
     const daysPerSecond = SPEEDS[this.state.speed];
-    if (daysPerSecond === 0 || dtSeconds <= 0) return;
+    if (!this.running || daysPerSecond === 0 || dtSeconds <= 0) return;
     // Begrenzen, damit ein inaktiver Tab beim Zurückkehren nicht Jahre überspringt.
     let remaining = Math.min(dtSeconds, 0.25) * daysPerSecond;
     while (remaining > 0) {
@@ -59,17 +61,57 @@ export class Game {
     this.state.jd = after;
 
     if (Math.floor(after - 0.5) !== Math.floor(before - 0.5)) {
+      this.onDay();
       this.bus.emit('day', { jd: after });
     }
     const mBefore = monthIndex(before);
     const mAfter = monthIndex(after);
     if (mAfter !== mBefore) {
+      this.onMonth();
       const c = calendarFromJd(after);
       this.bus.emit('month', { year: c.year, month: c.month });
       if (Math.floor(mAfter / 12) !== Math.floor(mBefore / 12)) {
         this.bus.emit('year', { year: c.year });
       }
     }
+  }
+
+  private onDay(): void {
+    if (!this.running) return;
+    for (const done of completeConstruction(this.state)) {
+      this.bus.emit('facilityCompleted', done);
+    }
+  }
+
+  private onMonth(): void {
+    if (!this.running) return;
+    const report = settleMonth(this.state);
+    this.bus.emit('monthlyReport', { report });
+    const debt = this.state.finance.debtMonths;
+    if (debt === 1) this.bus.emit('warning', { text: 'Das Konto ist im Minus! Es fallen 2 % Zinsen pro Monat an.' });
+    else if (debt > 0 && debt % 6 === 0) {
+      this.bus.emit('warning', { text: `Seit ${debt} Monaten verschuldet – das Parlament wird unruhig.` });
+    }
+  }
+
+  /** Spielstand ersetzen (Laden / neues Spiel). */
+  replaceState(state: GameState): void {
+    this.state = state;
+    this.bus.emit('stateReplaced', {});
+    this.bus.emit('speedChanged', { speed: state.speed });
+    this.bus.emit('selectionChanged', { bodyId: state.selectedBody });
+  }
+
+  chooseNation(nationId: string): void {
+    applyNation(this.state, nationId);
+    this.bus.emit('nationChosen', { nationId });
+    this.bus.emit('stateChanged', {});
+  }
+
+  upgradeFacility(id: FacilityId): boolean {
+    const ok = startUpgrade(this.state, id);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
   }
 
   setSpeed(speed: SpeedLevel): void {

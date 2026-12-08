@@ -1,4 +1,4 @@
-import { createInitialState, STATE_VERSION, type GameState } from './game';
+import { createInitialState, STATE_VERSION, type GameState } from './state';
 
 const SAVE_KEY = 'a-star-named-sun:save';
 
@@ -13,12 +13,28 @@ export function serialize(state: GameState): string {
   return JSON.stringify(state);
 }
 
+/** Hebt ältere Spielstände auf die aktuelle Version. */
+function migrate(data: Partial<GameState>): Partial<GameState> | null {
+  if (data.version === 1) {
+    // v1 kannte noch keine Nationen/Wirtschaft: Zeit & Auswahl übernehmen, Nation neu wählen.
+    data = { jd: data.jd, selectedBody: data.selectedBody, speed: data.speed, lastSpeed: data.lastSpeed, version: 2 };
+  }
+  return data.version === STATE_VERSION ? data : null;
+}
+
 export function deserialize(json: string): GameState | null {
   try {
-    const data = JSON.parse(json) as Partial<GameState>;
-    if (typeof data !== 'object' || data === null || typeof data.jd !== 'number') return null;
-    if (data.version !== STATE_VERSION) return null; // Migrationen folgen, sobald nötig.
-    return { ...createInitialState(), ...data };
+    const raw = JSON.parse(json) as Partial<GameState>;
+    if (typeof raw !== 'object' || raw === null || typeof raw.jd !== 'number') return null;
+    const data = migrate(raw);
+    if (!data) return null;
+    const base = createInitialState();
+    return {
+      ...base,
+      ...data,
+      facilities: { ...base.facilities, ...data.facilities },
+      finance: { ...base.finance, ...data.finance },
+    };
   } catch {
     return null;
   }
