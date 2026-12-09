@@ -19,7 +19,11 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Raumfahrtzentrum mit 7 ausbaubaren Anlagen (Bauzeit, Unterhalt, Wirkung)
 - **iPad-Bedienung** ✅ Touch-Gesten, große Tipp-Flächen, Tab-Leiste, Hoch- und Querformat,
   Safe Areas, als App auf dem Home-Bildschirm installierbar (Vollbild)
-- Als Nächstes: **M3 – Forschung**
+- **M3 – Forschung** ✅ Forschungsbaum als Zeitachse 1955–1977 mit 38 Technologien in 6 Zweigen,
+  weiches Zeit-Gating (früher forschen kostet mehr: Basis × (1 + 0,15 × Jahre zu früh)²),
+  Warteschlange mit automatischen Voraussetzungen, Boni auf Forschung, Haushalt, Bau und Unterhalt,
+  Anlagenstufen benötigen passende Technologien
+- Als Nächstes: **M4 – Missionen & Meilenstein-Wettlauf**
 
 ## Entwicklung
 

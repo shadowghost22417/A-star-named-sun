@@ -4,6 +4,7 @@ import { createInitialState, type GameState, type MonthlyReport, type SpeedLevel
 import type { FacilityId } from '../data/facilities';
 import { settleMonth } from '../sim/economy';
 import { applyNation, completeConstruction, startUpgrade } from '../sim/spacecenter';
+import { applyResearch, dequeue, enqueue } from '../sim/research';
 
 export { createInitialState, STATE_VERSION } from './state';
 export type { GameState, SpeedLevel } from './state';
@@ -20,6 +21,7 @@ export interface GameEvents {
   selectionChanged: { bodyId: string | null };
   monthlyReport: { report: MonthlyReport };
   facilityCompleted: { id: FacilityId; level: number };
+  techCompleted: { id: string };
   /** Kontostand, Anlagen o. Ä. haben sich außerhalb der Monatsabrechnung geändert */
   stateChanged: Record<string, never>;
   /** Neuer Spielstand geladen oder neues Spiel begonnen */
@@ -86,7 +88,9 @@ export class Game {
   private onMonth(): void {
     if (!this.running) return;
     const report = settleMonth(this.state);
+    const done = applyResearch(this.state);
     this.bus.emit('monthlyReport', { report });
+    for (const id of done) this.bus.emit('techCompleted', { id });
     const debt = this.state.finance.debtMonths;
     if (debt === 1) this.bus.emit('warning', { text: 'Das Konto ist im Minus! Es fallen 2 % Zinsen pro Monat an.' });
     else if (debt > 0 && debt % 6 === 0) {
@@ -112,6 +116,20 @@ export class Game {
     const ok = startUpgrade(this.state, id);
     if (ok) this.bus.emit('stateChanged', {});
     return ok;
+  }
+
+  /** Technologie (samt Voraussetzungen) in die Warteschlange; vorhandener Vorrat fließt sofort hinein. */
+  queueTech(id: string): string[] {
+    const added = enqueue(this.state, id);
+    const done = applyResearch(this.state);
+    for (const t of done) this.bus.emit('techCompleted', { id: t });
+    this.bus.emit('stateChanged', {});
+    return added;
+  }
+
+  unqueueTech(id: string): void {
+    dequeue(this.state, id);
+    this.bus.emit('stateChanged', {});
   }
 
   setSpeed(speed: SpeedLevel): void {

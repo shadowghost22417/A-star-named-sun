@@ -2,6 +2,7 @@ import { calendarFromJd, START_JD } from '../core/calendar';
 import type { GameState, MonthlyReport } from '../core/state';
 import { FACILITIES, getFacility } from '../data/facilities';
 import { getNation } from '../data/nations';
+import { techModifiers } from './research';
 
 /** Prestige erhöht den Haushalt um bis zu +100 % (bei 250 Prestige). */
 export const PRESTIGE_CAP = 250;
@@ -38,23 +39,25 @@ export function facilitySum(state: GameState, key: 'research' | 'prestige' | 'up
 }
 
 export function monthlyResearch(state: GameState): number {
-  return facilitySum(state, 'research') * getNation(state.nationId!).research;
+  return facilitySum(state, 'research') * getNation(state.nationId!).research * (1 + techModifiers(state).research);
 }
 
 /** Vorschau / Abrechnung eines Monats. */
 export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'month'> {
   const nation = getNation(state.nationId!);
   const base = baseBudget(state);
+  const mods = techModifiers(state);
   const income = [
     { label: 'Staatshaushalt', amount: base },
     { label: 'Prestige-Bonus', amount: base * prestigeBonus(state) },
     { label: 'Verwaltung', amount: base * hqBudgetBonus(state) },
+    { label: 'Technologien', amount: base * mods.budget },
   ].filter((i) => i.amount > 0.005);
 
   const expenses: { label: string; amount: number }[] = [];
   for (const f of FACILITIES) {
     const lvl = state.facilities[f.id].level;
-    if (lvl > 0) expenses.push({ label: f.name, amount: f.levels[lvl - 1].upkeep * nation.upkeep });
+    if (lvl > 0) expenses.push({ label: f.name, amount: f.levels[lvl - 1].upkeep * nation.upkeep * (1 - mods.upkeep) });
   }
   if (state.funds < 0) expenses.push({ label: 'Schuldzinsen', amount: -state.funds * DEBT_INTEREST });
 

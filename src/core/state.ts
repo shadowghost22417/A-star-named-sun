@@ -1,5 +1,6 @@
 import { START_JD } from './calendar';
 import { STARTING_LEVELS, type FacilityId } from '../data/facilities';
+import { startingTechs } from '../sim/research';
 
 export type SpeedLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -17,6 +18,18 @@ export interface MonthlyReport {
   balance: number;
   research: number;
   prestige: number;
+}
+
+export interface TechState {
+  researched: string[];
+  /** Warteschlange; das erste Element wird gerade erforscht. */
+  queue: string[];
+  /** Bereits investierte Punkte je Technologie */
+  progress: Record<string, number>;
+}
+
+export function createTechState(): TechState {
+  return { researched: startingTechs(), queue: [], progress: {} };
 }
 
 /** Kompletter, serialisierbarer Spielzustand. Wächst mit jedem Meilenstein. */
@@ -37,6 +50,7 @@ export interface GameState {
   /** Angesammelte, noch nicht ausgegebene Forschungspunkte */
   research: number;
   facilities: Record<FacilityId, FacilityState>;
+  tech: TechState;
   finance: {
     lastReport: MonthlyReport | null;
     /** Kontostand am Monatsende, älteste zuerst (max. 24) */
@@ -46,7 +60,7 @@ export interface GameState {
   };
 }
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;
@@ -64,6 +78,7 @@ export function createInitialState(): GameState {
     prestige: 0,
     research: 0,
     facilities,
+    tech: createTechState(),
     finance: { lastReport: null, history: [], debtMonths: 0 },
   };
 }

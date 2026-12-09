@@ -146,6 +146,7 @@ const BLOCKER_TEXT: Record<BuildBlocker, string> = {
   maxLevel: 'Höchste Stufe erreicht',
   building: 'Im Bau',
   hqLevel: 'Verwaltung ausbauen',
+  tech: 'Technologie fehlt',
   funds: 'Zu wenig Geld',
   noNation: '',
 };
@@ -200,7 +201,8 @@ export class SpaceCenterPanel implements Panel {
           el('span', undefined, `Unterhalt ${money(next.upkeep * nation.upkeep)}/Monat`),
         );
         const action = info.nextLevel === 1 ? 'Bauen' : 'Ausbauen';
-        const b = button(info.blocker ? BLOCKER_TEXT[info.blocker] : action, 'primary', () => {
+        const label = info.blocker === 'tech' && info.tech ? `Benötigt ${info.tech.name}` : info.blocker ? BLOCKER_TEXT[info.blocker] : action;
+        const b = button(label, 'primary', () => {
           this.game.upgradeFacility(f.id);
         });
         b.disabled = info.blocker !== null;
