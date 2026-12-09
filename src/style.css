@@ -725,3 +725,9 @@ h4 { margin: 0 0 8px; }
 .need-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .need.bad .need-top { color: var(--warn, #e0a64a); }
 .need .meter { display: block; margin-top: 4px; }
+
+/* M9: Umweltregeln, Teleskop-Aufträge */
+.world-rules { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; }
+.world-rules svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.observations { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); display: flex; flex-direction: column; gap: 6px; }
+.observations .obs-list { display: flex; flex-direction: column; gap: 6px; }

@@ -1,3 +1,4 @@
+import { worldOf } from '../data/worlds';
 import type { Game } from '../core/game';
 import type { OutpostState, TileState, ZoneKind } from '../core/state';
 import { getBody } from '../data/bodies';
@@ -282,7 +283,7 @@ export class OutpostScreen {
       row('city', 'Aufstieg zur Stadt', '', '', list);
     }
     row('power', 'Strom', `${fmt(b.powerProd, 1)} / ${fmt(b.powerUse, 1)}`,
-      b.efficiency < 1 ? `Nur ${fmt(b.efficiency * 100)} % Leistung – mehr Solarfelder` : 'Erzeugung / Bedarf', undefined, b.efficiency < 1);
+      b.efficiency < 1 ? `Nur ${fmt(b.efficiency * 100)} % Leistung – ${worldOf(o.body).solar < 0.2 ? 'Reaktor bauen' : 'mehr Solarfelder'}` : 'Erzeugung / Bedarf', undefined, b.efficiency < 1);
     const stockRow = (ic: IconName, label: string, stock: number, net: number) => {
       const left = daysLeft(stock, net);
       const sub = `${net >= 0 ? '+' : '−'}${fmt(Math.abs(net), 1)}/Tag${Number.isFinite(left) ? ` · reicht ${fmt(left)} Tage` : ''}`;
@@ -308,6 +309,7 @@ export class OutpostScreen {
       const job = o.production[0];
       row('factory', 'Fertigung', `${o.production.length}`, `${getModule(job.module).name} · ${fmt((job.progress / recipe(job.module).days) * 100)} %${b.factoryRate === 0 ? ' · steht still' : ''}`, undefined, b.factoryRate === 0);
     }
+    row('world', 'Umwelt', '', worldOf(o.body).rules.join(' · '));
     row('research', 'Forschung', `+${fmt(b.research, 1)}/M`, b.buildRate > 0 ? `Bautempo ${fmt(b.buildRate, 1)} Tage/Tag` : o.crew > 0 ? 'Die Arbeit ruht' : 'Ohne Crew ruht der Bau');
 
     const warn: string[] = [];

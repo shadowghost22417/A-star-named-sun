@@ -135,6 +135,7 @@ export class Hud {
           break;
       }
     });
+    b.on('observation', (ev) => this.notify(ev.text, 'good'));
     b.on('route', (ev) => this.notify(ev.text, ev.kind === 'blocked' ? 'warn' : 'info'));
     b.on('outpost', (ev) => {
       const kind = ev.kind === 'shortage' || ev.kind === 'evacuated' || ev.kind === 'emigrated' || (ev.kind === 'crisis' && !ev.text.includes('beruhigt')) ? 'warn' : ev.kind === 'deposit' || ev.kind === 'produced' || (ev.kind === 'city' && !ev.text.includes('fort')) ? 'good' : 'info';

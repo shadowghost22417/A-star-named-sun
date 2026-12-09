@@ -19,6 +19,9 @@ import { techForUnlock } from '../data/techs';
 import { isResearched } from '../sim/research';
 import { outpostBalance } from '../sim/outpost';
 import type { Panel } from './panels';
+import { OUTPOST_BODIES, worldOf } from '../data/worlds';
+import { getObservation, OBSERVATIONS } from '../data/observations';
+import { observationStatus } from '../sim/observations';
 
 type Segment = 'missions' | 'milestones';
 
@@ -43,6 +46,7 @@ export class MissionsPanel implements Panel {
   private draft: Draft | null = null;
   private highlight: number | null = null;
   private live = new Map<number, { bar: HTMLElement; label: HTMLElement }>();
+  private obsLive = new Map<number, { bar: HTMLElement; label: HTMLElement }>();
   private focusedKey = '';
 
   constructor(private game: Game, private map: MapBridge) {}
@@ -68,6 +72,7 @@ export class MissionsPanel implements Panel {
 
   render(): void {
     this.live.clear();
+    this.obsLive.clear();
     const parts: HTMLElement[] = [];
     if (this.draft) parts.push(...this.renderPlanner(this.draft));
     else {
@@ -89,6 +94,13 @@ export class MissionsPanel implements Panel {
       const p = missionProgress(m, s.jd);
       v.bar.style.width = `${p.k * 100}%`;
       v.label.textContent = p.label;
+    }
+    for (const m of s.missions) {
+      const v = this.obsLive.get(m.id);
+      if (!v || !m.observation) continue;
+      const o = getObservation(m.observation.id);
+      v.bar.style.width = `${(m.observation.progress / o.days) * 100}%`;
+      v.label.textContent = `${o.name} · noch ${formatDuration(o.days - m.observation.progress)}`;
     }
   }
 
@@ -235,7 +247,47 @@ export class MissionsPanel implements Panel {
     if (m.phase === 'preparing') {
       row.append(button('Montage abbrechen (50 % zurück)', 'small', () => this.game.cancelMission(m.id)));
     }
+    if (m.type === 'telescope' && m.phase === 'operating') row.append(this.observationBlock(m));
     return row;
+  }
+
+  /** Beobachtungsaufträge eines Weltraumteleskops */
+  private observationBlock(m: MissionState): HTMLElement {
+    const s = this.game.state;
+    const box = el('div', 'observations');
+    box.append(el('span', 'label', m.tier === 2 ? 'Beobachtung · Infrarot' : 'Beobachtung'));
+    if (m.observation) {
+      const o = getObservation(m.observation.id);
+      const label = el('span', undefined, `${o.name} · noch ${formatDuration(o.days - m.observation.progress)}`);
+      const track = el('div', 'progress');
+      const bar = el('div', 'bar');
+      bar.style.width = `${(m.observation.progress / o.days) * 100}%`;
+      track.append(bar);
+      box.append(el('div', 'build-meta', ''), track);
+      box.querySelector('.build-meta')!.append(label);
+      this.obsLive.set(m.id, { bar, label });
+      box.append(button('Auftrag abbrechen', 'small', () => this.game.cancelObservation(m.id)));
+      return box;
+    }
+    const list = el('div', 'obs-list');
+    let shown = 0;
+    for (const o of OBSERVATIONS) {
+      const st = observationStatus(s, m, o);
+      if (st === 'done' || st === 'running') continue;
+      shown++;
+      const why = st === 'tier' ? 'Braucht ein Infrarot-Teleskop' : st === 'tech' && o.requires ? `Benötigt ${techForUnlock(o.requires).name}` : `${formatDuration(o.days)} · +${o.reward.research} Forschung${o.milestone ? ' · Meilenstein' : ''}`;
+      const b = button('', `type-row${st === 'available' ? '' : ' locked'}`, () => {
+        if (st === 'available') this.game.observe(m.id, o.id);
+      });
+      const t = el('span', 'type-text');
+      t.append(el('b', undefined, o.name), el('span', 'muted', why));
+      b.title = o.description;
+      b.append(icon('telescope'), t);
+      list.append(b);
+    }
+    if (!shown) box.append(el('p', 'muted small', 'Alle Aufträge erfüllt. Das Teleskop liefert weiter Forschung.'));
+    else box.append(list);
+    return box;
   }
 
   // ---------------------------------------------------------------- Planung
@@ -299,6 +351,11 @@ export class MissionsPanel implements Panel {
         chips.append(c);
       }
       out.push(chips);
+    }
+    if ((def.profile === 'outpost' || def.profile === 'supply') && OUTPOST_BODIES.includes(d.target)) {
+      const w = el('p', 'muted small world-rules');
+      w.append(icon('world'), el('span', undefined, worldOf(d.target).rules.join(' · ')));
+      out.push(w);
     }
 
     // Landestelle

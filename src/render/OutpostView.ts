@@ -7,6 +7,7 @@ import type { CityState, OutpostState, RoverState, TileState, ZoneKind } from '.
 import { ZONES } from '../data/zones';
 import { connectedTiles, roverPosition, tileDays } from '../sim/outpost';
 import { mulberry32 } from '../sim/random';
+import { worldOf } from '../data/worlds';
 
 /** Vorschau beim Bauen: Rechteck oder einzelne Felder, gültig oder nicht. */
 export interface Ghost {
@@ -53,6 +54,11 @@ export class OutpostView {
     cell: new THREE.PlaneGeometry(1, 1),
   };
   private rocks: THREE.InstancedMesh | null = null;
+  /** Wolkenstadt: Plattform über der Wolkendecke */
+  private deck: THREE.Group | null = null;
+  private sky = 0x050608;
+  private readonly pickPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly pickHit = new THREE.Vector3();
   private rovers = new Map<number, RoverVisual>();
   private highlight: THREE.LineSegments;
   private raycaster = new THREE.Raycaster();
@@ -213,6 +219,13 @@ export class OutpostView {
   // ---------------------------------------------------------------- Gelände
 
   private buildTerrain(o: OutpostState): void {
+    const world = worldOf(o.body);
+    this.sky = world.sky ?? 0x050608;
+    this.crisisSig = '-';
+    if (this.deck) {
+      this.scene.remove(this.deck);
+      this.deck = null;
+    }
     const base = new THREE.Color(getBody(o.body).color);
     // Fast farblos: nur ein Hauch der Körperfarbe
     const hsl = { h: 0, s: 0, l: 0 };
@@ -224,10 +237,22 @@ export class OutpostView {
     mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
     mat.map.repeat.set(6, 6);
     mat.needsUpdate = true;
+    // Wolkenstadt: Wolkendecke tief unten, die Stadt steht auf einer Plattform
+    this.ground.position.y = world.floating ? -14 : 0;
+    mat.color.set(world.floating ? 0xfff2d0 : 0xffffff);
+    if (world.floating) {
+      mat.map.repeat.set(2, 2);
+      this.deck = this.buildDeck();
+      this.scene.add(this.deck);
+    }
 
     if (this.rocks) {
       this.scene.remove(this.rocks);
       this.rocks.geometry.dispose();
+    }
+    if (world.floating) {
+      this.rocks = null;
+      return;
     }
     const rnd = mulberry32(o.id * 7919 + 3);
     const n = 260;
@@ -254,6 +279,35 @@ export class OutpostView {
     rocks.castShadow = rocks.receiveShadow = true;
     this.rocks = rocks;
     this.scene.add(rocks);
+  }
+
+  /** Schwebende Plattform mit Rand und Auftriebskörpern darunter */
+  private buildDeck(): THREE.Group {
+    const g = new THREE.Group();
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(GRID_SIZE + 1, 0.4, GRID_SIZE + 1),
+      new THREE.MeshStandardMaterial({ color: 0x8c8a84, roughness: 0.8, metalness: 0.2 }),
+    );
+    deck.position.y = -0.21;
+    deck.receiveShadow = true;
+    g.add(deck);
+    const rim = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(GRID_SIZE + 1, 0.4, GRID_SIZE + 1)),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 }),
+    );
+    rim.position.y = -0.21;
+    g.add(rim);
+    const envelope = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.6 });
+    const step = GRID_SIZE / 4;
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(step * 0.42, 16, 10), envelope);
+        b.scale.y = 0.45;
+        b.position.set(-HALF + step * (i + 0.5), -0.6 - step * 0.42 * 0.45, -HALF + step * (j + 0.5));
+        g.add(b);
+      }
+    }
+    return g;
   }
 
   // ---------------------------------------------------------------- Zustand
@@ -290,10 +344,11 @@ export class OutpostView {
     this.sun.color.set(flare ? 0xffd2a8 : storm ? 0xc9a98a : 0xffffff);
     this.sun.intensity = storm ? 1.1 : flare ? 3.2 : 2.4;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(storm ? 0x3a2c22 : 0x050608);
+    const sky = storm ? 0x3a2c22 : this.sky;
+    fog.color.set(sky);
     fog.near = storm ? 20 : 80;
     fog.far = storm ? 90 : 190;
-    this.renderer.setClearColor(storm ? 0x3a2c22 : 0x050608);
+    this.renderer.setClearColor(sky);
   }
 
   /** Zonenflächen und gewachsene Gebäude */
@@ -535,6 +590,25 @@ export class OutpostView {
         add(new THREE.BoxGeometry(alongX ? 0.9 : w - 0.1, 0.45, alongX ? h - 0.1 : 0.9), M.panel, alongX ? -long / 2 + 0.6 : 0, 0.65, alongX ? 0 : -long / 2 + 0.6);
         add(new THREE.CylinderGeometry(0.15, 0.2, 0.9, 8), M.done, alongX ? long / 2 - 0.6 : 0.4, 1.25, alongX ? 0.4 : long / 2 - 0.6);
         for (const s of [-0.3, 0.3]) add(new THREE.BoxGeometry(alongX ? 0.05 : w - 0.26, 0.6, alongX ? h - 0.26 : 0.05), M.panel, alongX ? s : 0, 0.43, alongX ? 0 : s);
+        break;
+      }
+      case 'reactor': {
+        add(new THREE.BoxGeometry(w - 0.4, 0.3, h - 0.4), M.pad, 0, 0.15);
+        add(new THREE.CylinderGeometry(0.55, 0.6, 1.2, 12), M.core, -0.25, 0.9, -0.25);
+        add(new THREE.SphereGeometry(0.55, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.core, -0.25, 1.5, -0.25);
+        // Radiatorflügel
+        for (const s of [-1, 1]) {
+          const fin = add(new THREE.BoxGeometry(0.04, 0.9, 1.3), M.panel, 0.6, 0.75, s * 0.2);
+          fin.rotation.y = s * 0.35;
+        }
+        break;
+      }
+      case 'fusion': {
+        add(new THREE.BoxGeometry(w - 0.3, 0.35, h - 0.3), M.done, 0, 0.175);
+        const torus = add(new THREE.TorusGeometry(0.95, 0.32, 10, 28), M.core, 0, 0.75);
+        torus.rotation.x = Math.PI / 2;
+        add(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 12), M.panel, 0, 0.9);
+        for (const [ox, oz] of [[-1.05, 1.05], [1.05, -1.05]]) add(new THREE.CylinderGeometry(0.22, 0.28, 1.6, 10), M.done, ox, 1.15, oz);
         break;
       }
       case 'medbay': {
@@ -795,10 +869,10 @@ export class OutpostView {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    const hit = this.raycaster.intersectObject(this.ground)[0];
+    const hit = this.raycaster.ray.intersectPlane(this.pickPlane, this.pickHit);
     if (!hit) return null;
-    const x = Math.floor(hit.point.x + HALF);
-    const y = Math.floor(hit.point.z + HALF);
+    const x = Math.floor(hit.x + HALF);
+    const y = Math.floor(hit.z + HALF);
     if (x < 0 || y < 0 || x >= GRID_SIZE || y >= GRID_SIZE) return null;
     return [x, y];
   }

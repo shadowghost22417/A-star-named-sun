@@ -87,6 +87,10 @@ const PATHS = {
   shelter: '<path d="M3 20.5h18"/><path d="M5.5 20.5v-6a6.5 6.5 0 0 1 13 0v6"/><path d="M9.5 20.5v-4h5v4"/><path d="M3 11l3 1.5M21 11l-3 1.5M12 3v3"/>',
   health: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M12 10.5v5M9.5 13h5"/>',
   flare: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  telescope: '<path d="M4.5 13.5l13-6.5 2 4-13 6.5z"/><path d="M17.5 7l1.2-.6 2 4-1.2.6"/><path d="M10 14.5l-3 6.5M12 13.5l3 7"/>',
+  reactor: '<circle cx="12" cy="12" r="2"/><path d="M12 10a5 5 0 0 0-2.6-4.3L7 3.5a9 9 0 0 0-3 6.5h5.5"/><path d="M14 12a5 5 0 0 0 4.9.3l1.1-3.3"/><path d="M10.5 13.7a5 5 0 0 0-1.9 4.5h3.3"/><circle cx="12" cy="12" r="9"/>',
+  fusion: '<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="9.5" ry="4"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-60 12 12)"/>',
+  world: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
   storm: '<path d="M3.5 9h11a3 3 0 1 0-3-3"/><path d="M3.5 13h15a3 3 0 1 1-3 3"/><path d="M3.5 17h7"/>',
   unzone: '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 } as const;
