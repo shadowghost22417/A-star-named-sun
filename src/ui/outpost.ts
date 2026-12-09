@@ -9,6 +9,7 @@ import {
   airlockReady, canPlaceModule, canProduce, factoryReady, corridorPath, daysLeft, isLink, occupancy, outpostBalance, roverPosition,
   tileDays, tileName,
 } from '../sim/outpost';
+import { activeCrises } from '../sim/crises';
 import { canFoundCity, cityCoverage, cityStats, cityTechReady, foundingChecks, lotAt } from '../sim/city';
 import { CITY_POP, getZone, ROAD_REACH, ZONES } from '../data/zones';
 import type { OutpostView } from '../render/OutpostView';
@@ -137,7 +138,7 @@ export class OutpostScreen {
     this.renderStatus(o, false);
     // Detailkarte nur neu bauen, wenn sich etwas Sichtbares geändert hat (sie enthält Knöpfe)
     if (this.detailKey(o) !== this.detailSig) this.renderDetail(o);
-    if (this.foundBtn) this.foundBtn.disabled = !canFoundCity(this.game.state, o);
+    if (!o.city && canFoundCity(this.game.state, o) !== !!this.foundBtn) this.renderStatus(o);
   }
 
   /** Ändert sich, wenn die Detailkarte neu gezeichnet werden muss */
@@ -180,7 +181,8 @@ export class OutpostScreen {
     this.statusRows.replaceChildren(...this.statusContent(o));
     this.foundBtn = null;
     const extra: HTMLElement[] = [];
-    if (!o.city && this.showFounding(o)) {
+    // Knopf erst zeigen, wenn alle Bedingungen erfüllt sind – bis dahin genügt die Checkliste
+    if (!o.city && canFoundCity(this.game.state, o)) {
       const found = button('', 'primary small op-supply', () => {
         if (this.game.foundCity(o.id)) {
           this.hint = `${o.name} ist jetzt eine Stadt – Straßen ziehen und Zonen malen.`;
@@ -188,7 +190,6 @@ export class OutpostScreen {
         }
       });
       found.append(icon('city'), el('span', undefined, 'Zur Hauptstadt erheben'));
-      found.disabled = !canFoundCity(this.game.state, o);
       this.foundBtn = found;
       extra.push(found);
     }
@@ -218,8 +219,34 @@ export class OutpostScreen {
       rows.push(r);
     };
 
-    row('crew', o.city ? 'Einwohner' : 'Crew', `${fmt(o.crew)} / ${fmt(b.crewCap)}`, o.crew === 0 ? 'Verlassen – Crew per Versorgungsflug bringen' : `Moral ${fmt(o.morale * 100)} %`,
-      meter(o.morale, o.morale < 0.35 ? 'bad' : ''), o.crew > b.crewCap || o.crew === 0);
+    for (const c of activeCrises(o, this.game.state.jd)) {
+      const what = c.kind === 'flare'
+        ? (o.tiles.some((t) => t.kind === 'shelter' && t.done) ? 'Crew im Bunker, die Arbeit ruht' : 'Kein Bunker – Strahlung schadet der Gesundheit')
+        : 'Solarfelder liefern kaum Strom';
+      row(c.kind, c.name, `${c.daysLeft} T`, what, undefined, true);
+    }
+    // Was die Stimmung am stärksten drückt oder hebt
+    const worst = [...b.moraleFactors].sort((x, y) => x.value - y.value)[0];
+    const best = [...b.moraleFactors].sort((x, y) => y.value - x.value)[0];
+    const why = worst && worst.value < 0 ? ` · drückt: ${worst.label}` : best && best.value > 0 ? ` · hebt: ${best.label}` : '';
+    row('crew', o.city ? 'Einwohner' : 'Crew', `${fmt(o.crew)} / ${fmt(b.crewCap)}`, o.crew === 0 ? 'Verlassen – Crew per Versorgungsflug bringen' : `Moral ${fmt(o.morale * 100)} %${why}`,
+      meter(o.morale, o.morale < 0.35 ? 'bad' : ''), o.crew > b.crewCap || o.crew === 0 || o.morale < 0.3);
+    if (o.crew > 0) {
+      const needs = el('div', 'needs');
+      const need = (label: string, v: number) => {
+        const n = el('div', `need${v < 0.5 ? ' bad' : ''}`);
+        const top = el('div', 'need-top');
+        top.append(el('span', undefined, label), el('span', 'num', `${fmt(v * 100)} %`));
+        n.append(top, meter(v, v < 0.5 ? 'bad' : ''));
+        needs.append(n);
+      };
+      need('Gesundheit', b.health);
+      need('Freizeit', b.leisure);
+      if (b.education !== null) need('Bildung', b.education);
+      const tip = b.health < 0.6 ? (o.city ? 'Klinik oder Krankenstation bauen' : 'Krankenstation bauen') : b.leisure < 0.5 ? (o.city ? 'Park oder Gemeinschaftsraum bauen' : 'Gemeinschaftsraum oder Gewächshaus bauen')
+        : b.education !== null && b.education < 0.5 ? 'Schule bauen' : b.workforce < 1 && b.workforce > 0 ? `Arbeitskraft ${fmt(b.workforce * 100)} %` : 'Versorgt';
+      row('health', 'Bedürfnisse', '', tip, needs, b.health < 0.5);
+    }
     if (o.city) {
       const st = cityStats(o, this.game.state);
       const free = st.jobs - st.population;
@@ -279,7 +306,7 @@ export class OutpostScreen {
       const job = o.production[0];
       row('factory', 'Fertigung', `${o.production.length}`, `${getModule(job.module).name} · ${fmt((job.progress / recipe(job.module).days) * 100)} %${b.factoryRate === 0 ? ' · steht still' : ''}`, undefined, b.factoryRate === 0);
     }
-    row('research', 'Forschung', `+${fmt(b.research, 1)}/M`, b.buildRate > 0 ? `Bautempo ${fmt(b.buildRate, 1)} Tage/Tag` : 'Ohne Crew ruht der Bau');
+    row('research', 'Forschung', `+${fmt(b.research, 1)}/M`, b.buildRate > 0 ? `Bautempo ${fmt(b.buildRate, 1)} Tage/Tag` : o.crew > 0 ? 'Die Arbeit ruht' : 'Ohne Crew ruht der Bau');
 
     const warn: string[] = [];
     if (o.city && b.efficiency < 0.8) warn.push('Zu wenig Strom – in der Stadt wächst nichts');
@@ -355,7 +382,10 @@ export class OutpostScreen {
           this.render();
         }));
       const parts: HTMLElement[] = [head];
-      if (!t.done) {
+      if (!t.done && t.repair) {
+        parts.push(el('div', 'small warn-text', `Ausgefallen · Reparatur ${fmt((t.progress / tileDays(t)) * 100)} %`));
+        if (b.buildRate === 0) parts.push(el('div', 'small warn-text', 'Gerade repariert niemand.'));
+      } else if (!t.done) {
         parts.push(el('div', 'small', `Im Bau · ${fmt((t.progress / tileDays(t)) * 100)} %`));
         if (b.buildRate === 0) parts.push(el('div', 'small warn-text', 'Ohne Crew geht der Bau nicht weiter.'));
       } else if (!isLink(t.kind) && !b.connected.has(t.id)) {
@@ -505,6 +535,10 @@ export class OutpostScreen {
     add('Forschung', d.research, '/M');
     add('Treibstoff', d.fuel, '/Tag');
     add('Betten', d.crew);
+    if (d.health) dl.append(el('dt', undefined, 'Gesundheit'), el('dd', undefined, `${d.health} Personen`));
+    if (d.leisure) dl.append(el('dt', undefined, 'Freizeit'), el('dd', undefined, `${d.leisure} Personen`));
+    if (d.education) dl.append(el('dt', undefined, 'Bildung'), el('dd', undefined, `${d.education} Personen`));
+    if (id === 'shelter') dl.append(el('dt', undefined, 'Schutz'), el('dd', undefined, 'Sonneneruptionen'));
     add('Lager', d.storage);
     if (d.radius) dl.append(el('dt', undefined, 'Reichweite'), el('dd', undefined, `${d.radius} Felder`));
     if (id === 'spaceport') dl.append(el('dt', undefined, 'Versorgungsflüge'), el('dd', undefined, '+8 t, sicherer'));

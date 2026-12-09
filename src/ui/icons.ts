@@ -82,6 +82,12 @@ const PATHS = {
   industry: '<path d="M3.5 20V10l5 3v-3l5 3v-3l5 3V4.5h2V20z"/><path d="M3.5 20h17"/>',
   commerce: '<path d="M4 9l1.5-4.5h13L20 9"/><path d="M4 9c0 1.5 1.3 2.5 2.7 2.5S9.3 10.5 9.3 9c0 1.5 1.3 2.5 2.7 2.5s2.7-1 2.7-2.5c0 1.5 1.2 2.5 2.6 2.5S20 10.5 20 9"/><path d="M5.5 11.5v8.5h13v-8.5"/><path d="M10 20v-4.5h4V20"/>',
   zoneResearch: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/><path d="M8 10.5h5M10.5 8v5"/>',
+  medbay: '<rect x="3.5" y="6.5" width="17" height="13" rx="1.5"/><path d="M9 6.5V4h6v2.5"/><path d="M12 10v6M9 13h6"/>',
+  lounge: '<path d="M4 18.5v-6a2 2 0 0 1 4 0v2h8v-2a2 2 0 0 1 4 0v6z"/><path d="M8 14.5V10a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4.5"/><path d="M5.5 18.5v2M18.5 18.5v2"/>',
+  shelter: '<path d="M3 20.5h18"/><path d="M5.5 20.5v-6a6.5 6.5 0 0 1 13 0v6"/><path d="M9.5 20.5v-4h5v4"/><path d="M3 11l3 1.5M21 11l-3 1.5M12 3v3"/>',
+  health: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M12 10.5v5M9.5 13h5"/>',
+  flare: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  storm: '<path d="M3.5 9h11a3 3 0 1 0-3-3"/><path d="M3.5 13h15a3 3 0 1 1-3 3"/><path d="M3.5 17h7"/>',
   unzone: '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 } as const;
 

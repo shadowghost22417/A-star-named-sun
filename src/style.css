@@ -719,3 +719,9 @@ h4 { margin: 0 0 8px; }
 .found-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .found-item .ico { width: 14px; height: 14px; }
 .found-item.ok { color: var(--text, #e8e8e8); }
+
+/* ---------------------------------------------------------------- Bedürfnisse */
+.needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 10px; margin-top: 4px; }
+.need-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.need.bad .need-top { color: var(--warn, #e0a64a); }
+.need .meter { display: block; margin-top: 4px; }

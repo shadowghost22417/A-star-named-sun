@@ -83,6 +83,8 @@ export class OutpostView {
   /** Zonenfarben: Fläche und Gebäude */
   private zoneMats = new Map<ZoneKind, { fill: THREE.MeshBasicMaterial; body: THREE.MeshStandardMaterial }>();
   private active = false;
+  private sun!: THREE.DirectionalLight;
+  private crisisSig = '';
 
   /** Tipp auf ein Rasterfeld */
   onCellTap: (x: number, y: number) => void = () => {};
@@ -114,7 +116,7 @@ export class OutpostView {
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+    const sun = (this.sun = new THREE.DirectionalLight(0xffffff, 2.4));
     sun.position.set(-30, 22, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -193,6 +195,7 @@ export class OutpostView {
     if (this.outpostId !== o.id) {
       this.outpostId = o.id;
       this.signature = this.depositSig = this.citySig = '';
+      this.crisisSig = '-';
       this.buildTerrain(o);
       for (const v of this.rovers.values()) this.scene.remove(v.group, v.line);
       this.rovers.clear();
@@ -273,6 +276,24 @@ export class OutpostView {
       this.rebuildCity(o.city);
     }
     this.syncRovers(o.rovers, jd);
+    this.syncCrisis(o, jd);
+  }
+
+  /** Eruption färbt das Licht, ein Staubsturm verdunkelt und trübt die Sicht. */
+  private syncCrisis(o: OutpostState, jd: number): void {
+    const now = (o.crises ?? []).filter((c) => jd >= c.startJd && jd < c.endJd).map((c) => c.kind);
+    const sig = now.sort().join();
+    if (sig === this.crisisSig) return;
+    this.crisisSig = sig;
+    const flare = now.includes('flare');
+    const storm = now.includes('storm');
+    this.sun.color.set(flare ? 0xffd2a8 : storm ? 0xc9a98a : 0xffffff);
+    this.sun.intensity = storm ? 1.1 : flare ? 3.2 : 2.4;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(storm ? 0x3a2c22 : 0x050608);
+    fog.near = storm ? 20 : 80;
+    fog.far = storm ? 90 : 190;
+    this.renderer.setClearColor(storm ? 0x3a2c22 : 0x050608);
   }
 
   /** Zonenflächen und gewachsene Gebäude */
@@ -514,6 +535,24 @@ export class OutpostView {
         add(new THREE.BoxGeometry(alongX ? 0.9 : w - 0.1, 0.45, alongX ? h - 0.1 : 0.9), M.panel, alongX ? -long / 2 + 0.6 : 0, 0.65, alongX ? 0 : -long / 2 + 0.6);
         add(new THREE.CylinderGeometry(0.15, 0.2, 0.9, 8), M.done, alongX ? long / 2 - 0.6 : 0.4, 1.25, alongX ? 0.4 : long / 2 - 0.6);
         for (const s of [-0.3, 0.3]) add(new THREE.BoxGeometry(alongX ? 0.05 : w - 0.26, 0.6, alongX ? h - 0.26 : 0.05), M.panel, alongX ? s : 0, 0.43, alongX ? 0 : s);
+        break;
+      }
+      case 'medbay': {
+        add(new THREE.BoxGeometry(w - 0.35, 0.7, h - 0.35), M.core, 0, 0.35);
+        add(new THREE.BoxGeometry(0.6, 0.04, 0.18), M.panel, 0, 0.72);
+        add(new THREE.BoxGeometry(0.18, 0.04, 0.6), M.panel, 0, 0.72);
+        break;
+      }
+      case 'lounge': {
+        const r = Math.min(w, h) * 0.4;
+        add(new THREE.CylinderGeometry(r, r, 0.55, 12), M.done, 0, 0.275);
+        add(new THREE.SphereGeometry(r * 0.95, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, 0, 0.55);
+        break;
+      }
+      case 'shelter': {
+        // Unter Regolith vergraben: flacher Hügel mit Eingang
+        add(new THREE.SphereGeometry(Math.min(w, h) * 0.48, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.pad, 0, 0).scale.y = 0.45;
+        add(new THREE.BoxGeometry(0.35, 0.35, 0.3), M.panel, 0, 0.17, h / 2 - 0.2);
         break;
       }
       case 'admin': {
