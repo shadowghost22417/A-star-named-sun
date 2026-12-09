@@ -1,10 +1,12 @@
 import type { DepositState, GameState, OutpostState, RoverState, TileState } from '../core/state';
 import {
-  CORRIDOR_DAYS, CORRIDOR_PARTS, getModule, GRID_SIZE, PARTS_PACK, SUPPLY_PACK, type CargoId, type ModuleId,
+  CORRIDOR_DAYS, CORRIDOR_PARTS, getModule, GRID_SIZE, PARTS_PACK, recipe, SUPPLY_PACK, type CargoId, type ModuleId,
 } from '../data/modules';
 import { getSite } from '../data/sites';
 import { getBody } from '../data/bodies';
 import { random } from './random';
+import { isResearched } from './research';
+import { techForUnlock } from '../data/techs';
 
 /**
  * Außenposten: Rasterbau aus Kern, Gängen und Modulen.
@@ -42,7 +44,8 @@ export function createOutpost(state: GameState, body: string, site: string, crew
     nextTileId: 2,
     crew,
     morale: 0.7,
-    stock: { air: START_STOCK, water: START_STOCK, food: START_STOCK, parts: 12 },
+    stock: { air: START_STOCK, water: START_STOCK, food: START_STOCK, parts: 12, fuel: 0, regolith: 0, he3: 0 },
+    production: [],
     inventory: { solar: 1, lifesupport: 1 },
     rovers: [],
     nextRoverId: 1,
@@ -184,6 +187,11 @@ export interface OutpostBalance {
   water: number;
   food: number;
   parts: number;
+  fuel: number;
+  regolith: number;
+  he3: number;
+  /** Fertigungstage pro Tag */
+  factoryRate: number;
   /** Forschung pro Monat */
   research: number;
   crewCap: number;
@@ -202,7 +210,7 @@ function depositNear(o: OutpostState, t: TileState, kind: 'ice' | 'metals'): boo
 }
 
 /** Tägliche Bilanz – wird von der Simulation und der Anzeige verwendet. */
-export function outpostBalance(o: OutpostState): OutpostBalance {
+export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalance {
   const site = getSite(o.site).props;
   const connected = connectedTiles(o);
   let powerProd = 0;
@@ -221,6 +229,11 @@ export function outpostBalance(o: OutpostState): OutpostBalance {
   let water = -o.crew;
   let food = -o.crew;
   let parts = 0;
+  let fuel = 0;
+  let regolith = 0;
+  let he3 = 0;
+  let factoryRate = 0;
+  const he3Tech = !!state && isResearched(state, techForUnlock('outpost:he3').id);
   let research = 0;
   let crewCap = 0;
   let storage = 0;
@@ -228,7 +241,11 @@ export function outpostBalance(o: OutpostState): OutpostBalance {
   for (const t of active) {
     const d = getModule(t.kind as ModuleId);
     // Erzeuger arbeiten immer, Verbraucher nur mit Strom
-    const k = d.power < 0 ? efficiency : 1;
+    let k = d.power < 0 ? efficiency : 1;
+    // Die Treibstoffanlage steht still, wenn kein Wasser da ist
+    if (t.kind === 'propellant' && o.stock.water <= 0) k = 0;
+    fuel += (d.fuel ?? 0) * k;
+    if (t.kind === 'factory') factoryRate += k;
     air += (d.air ?? 0) * k;
     water += (d.water ?? 0) * k;
     food += (d.food ?? 0) * k;
@@ -239,9 +256,15 @@ export function outpostBalance(o: OutpostState): OutpostBalance {
     if (t.kind === 'mine') {
       water += site.ice * 8 * k * (depositNear(o, t, 'ice') ? 2.5 : 1);
       parts += site.metals * 0.6 * k * (depositNear(o, t, 'metals') ? 2.5 : 1) * (hasWorkshop ? 2 : 1);
+      regolith += 3 * k;
+      // Helium-3 stammt aus dem Sonnenwind: viel Sonne, viel Helium-3
+      if (he3Tech) he3 += site.sun * 0.03 * k;
     }
   }
-  if (o.crew === 0) research = 0;
+  if (o.crew === 0) {
+    research = 0;
+    factoryRate = 0;
+  }
 
   let moraleTarget = 0.55 + Math.min(0.2, morale);
   if (o.crew > crewCap) moraleTarget -= 0.25;
@@ -254,7 +277,7 @@ export function outpostBalance(o: OutpostState): OutpostBalance {
   const unconnected = o.tiles.filter((t) => t.done && t.kind !== 'corridor' && !connected.has(t.id));
   const buildRate = o.crew > 0 ? (o.crew / 2) * (hasWorkshop ? 1.5 : 1) : 0;
   return {
-    powerProd, powerUse, efficiency, air, water, food, parts, research, crewCap, storage,
+    powerProd, powerUse, efficiency, air, water, food, parts, fuel, regolith, he3, factoryRate, research, crewCap, storage,
     moraleTarget, connected, unconnected, buildRate,
   };
 }
@@ -266,7 +289,7 @@ export function daysLeft(stock: number, perDay: number): number {
 
 // ------------------------------------------------------------------ Tagesablauf
 
-export type OutpostEventKind = 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit';
+export type OutpostEventKind = 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit' | 'produced';
 
 export interface OutpostEvent {
   kind: OutpostEventKind;
@@ -282,13 +305,31 @@ export function updateOutposts(state: GameState): OutpostEvent[] {
 
 function dayOutpost(state: GameState, o: OutpostState): OutpostEvent[] {
   const ev: OutpostEvent[] = [];
-  const b = outpostBalance(o);
+  const b = outpostBalance(o, state);
   const cap = Math.max(b.storage, 1);
   const before = { ...o.stock };
   o.stock.air = Math.min(cap, Math.max(0, o.stock.air + b.air));
   o.stock.water = Math.min(cap, Math.max(0, o.stock.water + b.water));
   o.stock.food = Math.min(cap, Math.max(0, o.stock.food + b.food));
   o.stock.parts = Math.min(cap, o.stock.parts + b.parts);
+  o.stock.fuel = Math.min(cap, o.stock.fuel + b.fuel);
+  o.stock.regolith = Math.min(cap, o.stock.regolith + b.regolith);
+  o.stock.he3 += b.he3;
+
+  // Fertigung: arbeitet die Warteschlange ab
+  let rate = b.factoryRate;
+  while (rate > 0 && o.production.length) {
+    const job = o.production[0];
+    const need = recipe(job.module).days - job.progress;
+    const step = Math.min(need, rate);
+    job.progress += step;
+    rate -= step;
+    if (job.progress >= recipe(job.module).days - 1e-9) {
+      o.production.shift();
+      o.inventory[job.module] = (o.inventory[job.module] ?? 0) + 1;
+      ev.push({ kind: 'produced', outpost: o, text: `${o.name}: ${getModule(job.module).name} gefertigt` });
+    }
+  }
 
   for (const r of ['air', 'water', 'food'] as const) {
     if (o.crew > 0 && before[r] > 0 && o.stock[r] <= 0) {
@@ -419,7 +460,7 @@ export function deliverCargo(state: GameState, o: OutpostState, cargo: Record<st
 
 /** Forschung pro Monat aus allen Außenposten. */
 export function outpostResearch(state: GameState): number {
-  return state.outposts.reduce((s, o) => s + outpostBalance(o).research, 0);
+  return state.outposts.reduce((s, o) => s + outpostBalance(o, state).research, 0);
 }
 
 /** Unterhalt pro Monat: Crew-Gehälter und Wartung. */
@@ -429,4 +470,44 @@ export function outpostUpkeep(state: GameState): number {
 
 export function landingPadReady(o: OutpostState): boolean {
   return o.tiles.some((t) => t.kind === 'landing_pad' && t.done);
+}
+
+// ------------------------------------------------------------------ Fertigung
+
+/** Fertige, verbundene Fertigungshalle vorhanden? */
+export function factoryReady(o: OutpostState): boolean {
+  const c = connectedTiles(o);
+  return o.tiles.some((t) => t.kind === 'factory' && t.done && c.has(t.id));
+}
+
+export type ProduceBlocker = 'factory' | 'parts' | 'regolith' | 'core';
+
+export function canProduce(o: OutpostState, id: ModuleId): ProduceBlocker | null {
+  if (id === 'core') return 'core';
+  if (!factoryReady(o)) return 'factory';
+  const r = recipe(id);
+  if (o.stock.parts < r.parts) return 'parts';
+  if (o.stock.regolith < r.regolith) return 'regolith';
+  return null;
+}
+
+/** Modul in die Fertigung geben; Rohstoffe werden sofort abgezogen. */
+export function queueProduction(o: OutpostState, id: ModuleId): boolean {
+  if (canProduce(o, id)) return false;
+  const r = recipe(id);
+  o.stock.parts -= r.parts;
+  o.stock.regolith -= r.regolith;
+  o.production.push({ module: id, progress: 0 });
+  return true;
+}
+
+/** Auftrag streichen: Rohstoffe kommen zurück. */
+export function cancelProduction(o: OutpostState, index: number): boolean {
+  const job = o.production[index];
+  if (!job) return false;
+  const r = recipe(job.module);
+  o.stock.parts += r.parts;
+  o.stock.regolith += r.regolith;
+  o.production.splice(index, 1);
+  return true;
 }

@@ -1,3 +1,4 @@
+import { createRoute, deleteRoute, setRouteActive, updateRoutes, type RouteEvent } from '../sim/routes';
 import { TECHS } from '../data/techs';
 import { applyTestMode } from '../sim/testmode';
 import { calendarFromJd, monthIndex } from './calendar';
@@ -13,6 +14,7 @@ import type { MissionTypeId } from '../data/missions';
 import type { ModuleId } from '../data/modules';
 import {
   corridorPath, placeCorridor, placeModule, removeTile, sendRover, updateOutposts, type OutpostEvent,
+  cancelProduction, queueProduction,
 } from '../sim/outpost';
 
 export { createInitialState, STATE_VERSION } from './state';
@@ -40,6 +42,7 @@ export interface GameEvents {
   outpost: OutpostEvent;
   milestone: MilestoneAward;
   warning: { text: string };
+  route: RouteEvent;
 }
 
 /** Größter Simulationsschritt pro Tick (Tage), damit Tagesereignisse nicht übersprungen werden. */
@@ -119,6 +122,10 @@ export class Game {
         for (const a of awardMission(this.state, ev.mission)) this.bus.emit('milestone', a);
       }
     }
+    for (const ev of updateRoutes(this.state)) {
+      changed = true;
+      this.bus.emit('route', ev);
+    }
     for (const ev of updateOutposts(this.state)) {
       changed = true;
       this.bus.emit('outpost', ev);
@@ -177,6 +184,9 @@ export class Game {
   researchAll(): void {
     if (!this.state.testMode) return;
     for (const t of TECHS) if (!this.state.tech.researched.includes(t.id)) enqueue(this.state, t.id);
+    // Still abschließen – sonst gäbe es eine Meldung pro Technologie
+    const n = applyResearch(this.state).length;
+    if (n) this.bus.emit('warning', { text: `Testmodus: ${n} Technologien erforscht` });
     this.bus.emit('stateChanged', {});
   }
 
@@ -221,6 +231,37 @@ export class Game {
     const ok = !!o && removeTile(o, tileId);
     if (ok) this.bus.emit('stateChanged', {});
     return ok;
+  }
+
+  produceModule(outpostId: number, module: ModuleId): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && queueProduction(o, module);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
+  }
+
+  cancelProduction(outpostId: number, index: number): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && cancelProduction(o, index);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
+  }
+
+  /** Frachtroute anlegen; der erste Flug wird gleich beauftragt, wenn möglich. */
+  createRoute(target: string, cargo: Record<string, number>, crew: number, months: number): number | null {
+    const r = createRoute(this.state, target, cargo, crew, months);
+    if (!r) return null;
+    for (const ev of updateRoutes(this.state)) if (ev.route === r) this.bus.emit('route', ev);
+    this.bus.emit('stateChanged', {});
+    return r.id;
+  }
+
+  setRouteActive(id: number, active: boolean): void {
+    if (setRouteActive(this.state, id, active)) this.bus.emit('stateChanged', {});
+  }
+
+  deleteRoute(id: number): void {
+    if (deleteRoute(this.state, id)) this.bus.emit('stateChanged', {});
   }
 
   driveRover(outpostId: number, roverId: number, x: number, y: number): boolean {

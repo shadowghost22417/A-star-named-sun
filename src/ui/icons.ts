@@ -61,6 +61,12 @@ const PATHS = {
   power: '<path d="M13 3.5L6 13.5h5.5l-1 7 7-10H12z"/>',
   crew: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.3"/><path d="M15.5 14.6c2.3-.2 4.2 1.2 5 4"/>',
   parts: '<rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/><rect x="8.5" y="4" width="7" height="7"/>',
+  propellant: '<circle cx="8" cy="10" r="4"/><circle cx="16" cy="10" r="4"/><path d="M5 20l2-6.5"/><path d="M19 20l-2-6.5"/><path d="M4 20h16"/>',
+  factory: '<path d="M3.5 20V10l5 3v-3l5 3v-3l5 3V4.5h2V20z"/><path d="M3.5 20h17"/>',
+  fuel: '<path d="M5 20.5V5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 14 5v15.5"/><path d="M3.5 20.5h12"/><path d="M5 10h9"/><path d="M14 8l3 3v6.5a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/>',
+  regolith: '<path d="M3.5 18.5l4-6 3 3 4-7 6 10z"/><circle cx="17" cy="6" r="1"/>',
+  he3: '<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-60 12 12)"/>',
+  route: '<circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="6" r="2"/><path d="M7.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5"/>',
   chevronUp: '<path d="M6 15l6-6 6 6"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
 } as const;

@@ -38,7 +38,8 @@ export interface TechModifiers {
 export type Unlock =
   | 'mission:satellite' | 'mission:lunar_probe' | 'mission:crewed_orbit' | 'mission:planetary_probe'
   | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station'
-  | 'outpost:modules' | 'outpost:rover' | 'outpost:mining';
+  | 'outpost:modules' | 'outpost:rover' | 'outpost:mining'
+  | 'outpost:propellant' | 'outpost:factory' | 'outpost:he3' | 'logistics:routes';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -52,6 +53,10 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'outpost:modules': 'Außenposten & Versorgungsflüge',
   'outpost:rover': 'Rover für Außenposten',
   'outpost:mining': 'Bergbau-Modul',
+  'outpost:propellant': 'Treibstoffanlage · wiederverwendbare Lander',
+  'outpost:factory': 'Fertigung von Modulen vor Ort',
+  'outpost:he3': 'Helium-3 aus dem Bergbau',
+  'logistics:routes': 'Frachtrouten (automatische Versorgung)',
 };
 
 export interface TechDef {
@@ -256,8 +261,28 @@ export const TECHS: TechDef[] = [
     description: 'Eis schmelzen und Metalle aus dem Boden gewinnen – Wasser und Bauteile vor Ort.',
     unlocks: ['outpost:mining'],
   },
+  {
+    id: 'isru_propellant', name: 'Treibstoff aus Eis', branch: 'propulsion', year: 1979, cost: 620, requires: ['regolith_mining'],
+    description: 'Elektrolyse spaltet Wasser in Wasserstoff und Sauerstoff. Lander tanken am Außenposten und fliegen wieder zurück.',
+    unlocks: ['outpost:propellant'],
+  },
+  {
+    id: 'insitu_manufacturing', name: 'Fertigung vor Ort', branch: 'engineering', year: 1981, cost: 720, requires: ['regolith_mining'],
+    description: 'Gesinterter Regolith und Bauteile werden zu neuen Modulen – ohne Fracht von der Erde.',
+    unlocks: ['outpost:factory'],
+  },
+  {
+    id: 'helium3_extraction', name: 'Helium-3-Gewinnung', branch: 'engineering', year: 1986, cost: 900, requires: ['insitu_manufacturing', 'isru_propellant'],
+    description: 'Der Sonnenwind hat seltenes Helium-3 im Boden abgelagert. Auf der Erde ist es viel Geld wert.',
+    unlocks: ['outpost:he3'],
+  },
 
   // --- Organisation ----------------------------------------------------------
+  {
+    id: 'cargo_logistics', name: 'Frachtlogistik', branch: 'society', year: 1977, cost: 380, requires: ['light_habitats'],
+    description: 'Feste Flugpläne und standardisierte Frachtcontainer: Versorgungsflüge starten von selbst.',
+    unlocks: ['logistics:routes'],
+  },
   {
     id: 'program_office', name: 'Programmbüro', branch: 'society', year: 1958, cost: 40, requires: [],
     description: 'Eine zentrale Stelle plant Budgets und Zeitpläne.',
@@ -302,4 +327,11 @@ export function getTech(id: string): TechDef {
 /** Technologie, die eine Anlagenstufe freischaltet (falls vorhanden). */
 export function techForFacilityLevel(id: FacilityId, level: number): TechDef | undefined {
   return TECHS.find((t) => t.facilities?.some((f) => f.id === id && f.level === level));
+}
+
+/** Die Technologie, die eine Freischaltung bringt. */
+export function techForUnlock(unlock: Unlock): TechDef {
+  const t = TECHS.find((x) => x.unlocks?.includes(unlock));
+  if (!t) throw new Error(`Keine Technologie schaltet ${unlock} frei`);
+  return t;
 }

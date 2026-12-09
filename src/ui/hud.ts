@@ -135,8 +135,9 @@ export class Hud {
           break;
       }
     });
+    b.on('route', (ev) => this.notify(ev.text, ev.kind === 'blocked' ? 'warn' : 'info'));
     b.on('outpost', (ev) => {
-      const kind = ev.kind === 'shortage' || ev.kind === 'evacuated' ? 'warn' : ev.kind === 'deposit' ? 'good' : 'info';
+      const kind = ev.kind === 'shortage' || ev.kind === 'evacuated' ? 'warn' : ev.kind === 'deposit' || ev.kind === 'produced' ? 'good' : 'info';
       this.notify(ev.text, kind);
     });
     b.on('milestone', (a) => {

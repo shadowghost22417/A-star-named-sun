@@ -38,7 +38,11 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Eis- und Metall-Lagerstätten, die den Bergbau ergiebiger machen
 - **Testmodus** (Menü → Entwicklung): Forschung und Bau sofort, unbegrenzt Geld, Forschungspunkte,
   Vorräte, Bauteile und Module; ein Knopf erforscht den ganzen Baum
-- Als Nächstes: **M6 – Ressourcen & Logistik**
+- **M6 – Ressourcen & Logistik** ✅ Neue Rohstoffe Regolith, Treibstoff und Helium-3; Treibstoffanlage
+  (Wasser → Treibstoff), Fertigung vor Ort (Module aus Bauteilen und Regolith); wiederverwendbare
+  Lander tanken am Außenposten, fliegen 30 % günstiger und bringen Helium-3 zum Verkauf zur Erde;
+  Frachtrouten beauftragen Versorgungsflüge automatisch in festem Abstand; 4 neue Technologien bis 1986
+- Als Nächstes: **M7 – Stadt-Phase**
 
 ## Entwicklung
 
