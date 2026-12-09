@@ -169,6 +169,8 @@ export interface GameState {
   budgetBonus: number;
   /** Zustand des Zufallsgenerators (deterministisch, speicherbar) */
   seed: number;
+  /** Testmodus: sofortige Forschung und Bau, unbegrenzte Ressourcen */
+  testMode?: boolean;
   outposts: OutpostState[];
   nextOutpostId: number;
 }

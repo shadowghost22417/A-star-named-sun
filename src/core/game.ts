@@ -1,3 +1,5 @@
+import { TECHS } from '../data/techs';
+import { applyTestMode } from '../sim/testmode';
 import { calendarFromJd, monthIndex } from './calendar';
 import { EventBus } from './events';
 import { createInitialState, type GameState, type MonthlyReport, type SpeedLevel } from './state';
@@ -46,7 +48,22 @@ const MAX_STEP_DAYS = 1;
 export class Game {
   readonly bus = new EventBus<GameEvents>();
 
-  constructor(public state: GameState = createInitialState()) {}
+  constructor(public state: GameState = createInitialState()) {
+    // Nach jeder Aktion den Testmodus nachziehen (läuft vor den UI-Listenern)
+    this.bus.on('stateChanged', () => this.applyTest());
+  }
+
+  /** Testmodus ein-/ausschalten. */
+  setTestMode(on: boolean): void {
+    this.state.testMode = on;
+    this.bus.emit('stateChanged', {});
+  }
+
+  private applyTest(): void {
+    const r = applyTestMode(this.state);
+    for (const f of r.facilities) this.bus.emit('facilityCompleted', f as { id: FacilityId; level: number });
+    for (const id of r.techs) this.bus.emit('techCompleted', { id });
+  }
 
   /** Läuft die Zeit? Erst nach der Nationswahl. */
   get running(): boolean {
@@ -90,6 +107,7 @@ export class Game {
 
   private onDay(): void {
     if (!this.running) return;
+    this.applyTest();
     for (const done of completeConstruction(this.state)) {
       this.bus.emit('facilityCompleted', done);
     }
@@ -116,6 +134,7 @@ export class Game {
     if (!this.running) return;
     const report = settleMonth(this.state);
     const done = applyResearch(this.state);
+    this.applyTest();
     this.bus.emit('monthlyReport', { report });
     for (const id of done) this.bus.emit('techCompleted', { id });
     const debt = this.state.finance.debtMonths;
@@ -152,6 +171,13 @@ export class Game {
     for (const t of done) this.bus.emit('techCompleted', { id: t });
     this.bus.emit('stateChanged', {});
     return added;
+  }
+
+  /** Nur im Testmodus: den ganzen Forschungsbaum auf einmal. */
+  researchAll(): void {
+    if (!this.state.testMode) return;
+    for (const t of TECHS) if (!this.state.tech.researched.includes(t.id)) enqueue(this.state, t.id);
+    this.bus.emit('stateChanged', {});
   }
 
   unqueueTech(id: string): void {

@@ -41,6 +41,7 @@ export class Hud {
   private resResearchRate = el('span', 'delta');
   private dateEl = el('span', 'clock-date');
   private dayEl = el('span', 'clock-day');
+  private testBadge = el('span', 'test-badge hidden', 'Test');
   private speedButtons: HTMLButtonElement[] = [];
   private sheet = el('section', 'sheet panel');
   private sheetTitle = el('h3');
@@ -186,7 +187,9 @@ export class Hud {
 
     const time = el('div', 'time panel');
     const clock = el('div', 'clock');
-    clock.append(this.dateEl, this.dayEl);
+    const dayLine = el('div', 'clock-line');
+    dayLine.append(this.dayEl, this.testBadge);
+    clock.append(this.dateEl, dayLine);
     const speeds = el('div', 'speeds');
     SPEEDS.forEach((s, i) => {
       const label = s === 0 ? 'Pause' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde`;
@@ -283,6 +286,7 @@ export class Hud {
 
   private refreshResources(): void {
     const s = this.game.state;
+    this.testBadge.classList.toggle('hidden', !s.testMode);
     if (!s.nationId) return;
     this.resFunds.textContent = fmt(s.funds, 1);
     this.resFunds.classList.toggle('neg', s.funds < 0);

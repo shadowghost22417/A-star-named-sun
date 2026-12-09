@@ -666,3 +666,19 @@ h4 { margin: 0 0 8px; }
   .op-detail { width: min(280px, calc(100vw - var(--gap) * 2)); top: auto; bottom: calc(var(--gap) * 3 + var(--sab) + var(--dock-h) + 52px); }
   .op-tool { width: 76px; }
 }
+
+/* ---------------------------------------------------------------- Testmodus */
+.test-mode-box { margin-top: 24px; display: flex; flex-direction: column; gap: 8px; }
+.test-toggle { min-height: 64px; gap: 14px; text-align: left; padding: 10px 14px; }
+.test-text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.test-text b { font-weight: 500; }
+.test-text .small { line-height: 1.35; }
+.switch { flex: none; width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--line-strong); position: relative; transition: background 0.15s; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+.test-toggle.on .switch { background: var(--text); border-color: var(--text); }
+.test-toggle.on .switch i { transform: translateX(16px); background: #0b0c0e; }
+.clock-line { display: flex; align-items: center; gap: 8px; }
+.test-badge {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; padding: 1px 5px;
+}

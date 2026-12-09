@@ -219,7 +219,7 @@ export function planMission(
   const cost = (state.nationId ? missionCost(state, def, target) : def.cost) + totals.cost;
   if (state.nationId && state.funds < cost) blockers.push({ kind: 'funds', text: 'Nicht genug Geld' });
 
-  const prepDays = Math.round(def.prepDays * PREP_FACTOR[Math.max(0, level(state, 'assembly') - 1)]);
+  const prepDays = state.testMode ? 0 : Math.round(def.prepDays * PREP_FACTOR[Math.max(0, level(state, 'assembly') - 1)]);
   const readyJd = state.jd + prepDays;
   const windowJd = nextWindow(target, readyJd);
   const launchJd = nextLaunchSlot(state, windowJd);

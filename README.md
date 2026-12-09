@@ -36,6 +36,8 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Nahrung und Bauteile; Crew baut, Moral sinkt bei Mangel bis zur Evakuierung; Versorgungsflüge mit
   frei zusammengestellter Fracht und Crew; Rover fahren sichtbar über die Oberfläche und finden
   Eis- und Metall-Lagerstätten, die den Bergbau ergiebiger machen
+- **Testmodus** (Menü → Entwicklung): Forschung und Bau sofort, unbegrenzt Geld, Forschungspunkte,
+  Vorräte, Bauteile und Module; ein Knopf erforscht den ganzen Baum
 - Als Nächstes: **M6 – Ressourcen & Logistik**
 
 ## Entwicklung

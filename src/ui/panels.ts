@@ -1,6 +1,7 @@
 import type { Game } from '../core/game';
 import type { MapBridge } from './bridge';
 import { BODIES, getBody, moonsOf, type BodyDef } from '../data/bodies';
+import { TECHS } from '../data/techs';
 import { FACILITIES, MAX_FACILITY_LEVEL } from '../data/facilities';
 import { getNation, launchCostFactor } from '../data/nations';
 import { computeMonth } from '../sim/economy';
@@ -331,6 +332,26 @@ export class MenuPanel implements Panel {
     fresh.append(icon('globe'), el('span', undefined, 'Neues Spiel'));
     actions.append(save, fresh);
     parts.push(actions);
+
+    // Testmodus zum Ausprobieren
+    const test = el('div', 'test-mode-box');
+    const on = !!s.testMode;
+    const toggle = button('', `wide test-toggle${on ? ' on' : ''}`, () => this.game.setTestMode(!on));
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(on));
+    const text = el('span', 'test-text');
+    text.append(el('b', undefined, 'Testmodus'), el('span', 'muted small', 'Forschung und Bau sofort, unbegrenzt Geld, Forschungspunkte, Vorräte, Bauteile und Module. Montage von Raketen ohne Wartezeit.'));
+    const sw = el('span', 'switch');
+    sw.append(el('i'));
+    toggle.append(icon('research'), text, sw);
+    test.append(el('h4', undefined, 'Entwicklung'), toggle);
+    if (on) {
+      const all = button('', 'wide', () => this.game.researchAll());
+      all.append(icon('research'), el('span', undefined, 'Alle Technologien erforschen'));
+      all.disabled = TECHS.every((t) => s.tech.researched.includes(t.id));
+      test.append(all, el('p', 'muted small', 'Beim Ausschalten bleiben Geld und Fortschritt erhalten.'));
+    }
+    parts.push(test);
 
     const help = el('div', 'controls-help');
     help.append(el('h4', undefined, 'Steuerung'));
