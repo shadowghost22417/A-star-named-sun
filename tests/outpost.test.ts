@@ -116,14 +116,14 @@ describe('Versorgung der Crew', () => {
 
   it('der Solarertrag hängt vom Sonnenlicht der Landestelle ab', () => {
     const g = newGame();
-    const polar = createOutpost(g.state, 'mars', 'marineris', 2);
+    const polar = createOutpost(g.state, 'moon', 'shackleton', 2);
     const eq = outpost(g);
     for (const o of [polar, eq]) {
       placeCorridor(o, corridorPath(C + 2, C, C + 2, C));
       placeModule(o, 'solar', C + 3, C);
       finish(o);
     }
-    // Marineris 0,6 Sonne, Tranquillitatis 0,5
+    // Shackleton 0,9 Sonne, Tranquillitatis 0,5
     expect(outpostBalance(polar).powerProd).toBeGreaterThan(outpostBalance(eq).powerProd);
   });
 

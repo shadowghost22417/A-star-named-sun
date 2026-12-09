@@ -7,7 +7,7 @@ import { MISSION_TYPES } from '../src/data/missions';
 import { SITES } from '../src/data/sites';
 import { getBody } from '../src/data/bodies';
 import { computeMonth } from '../src/sim/economy';
-import { planMission } from '../src/sim/missions';
+import { driveSpeed, planMission } from '../src/sim/missions';
 import { hohmannDays, nextWindow, phaseError, synodicDays, transferDays, windowOpen } from '../src/sim/transfer';
 import { TECHS } from '../src/data/techs';
 
@@ -43,6 +43,7 @@ describe('Daten', () => {
       const def = MISSION_TYPES.find((m) => m.id === ms.mission)!;
       expect(def, ms.id).toBeDefined();
       if (ms.target) expect(def.targets).toContain(ms.target);
+      for (const t of ms.targets ?? []) expect(def.targets).toContain(t);
     }
   });
 });
@@ -104,7 +105,7 @@ describe('Missionsplanung', () => {
     const plan = planMission(g.state, 'planetary_probe', 'mars');
     expect(windowOpen('mars', plan.launchJd)).toBe(true);
     expect(plan.launchJd).toBeGreaterThanOrEqual(plan.readyJd);
-    expect(plan.arriveJd - plan.launchJd).toBe(transferDays('mars'));
+    expect(plan.arriveJd - plan.launchJd).toBe(transferDays('mars', driveSpeed(g.state)));
   });
 
   it('Landungen brauchen eine Landestelle; Gelände und Erkundung beeinflussen das Risiko', () => {
@@ -214,7 +215,7 @@ describe('Meilensteine', () => {
     delete old.rivals;
     delete old.milestones;
     const s = deserialize(JSON.stringify(old))!;
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     expect(s.missions).toEqual([]);
     expect(s.rivals).toHaveLength(3);
   });

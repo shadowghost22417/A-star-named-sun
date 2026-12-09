@@ -4,7 +4,7 @@ import { getBody } from '../data/bodies';
 import { MILESTONES } from '../data/milestones';
 import { getMissionType, MISSION_TYPES, needsSite, type MissionTypeId } from '../data/missions';
 import { getNation } from '../data/nations';
-import { getSite, SITE_PROPERTIES, sitesOf } from '../data/sites';
+import { getSite, SITE_PROPERTIES, sitesFor } from '../data/sites';
 import {
   activeMissions, missionCost, missionProgress, missionUnlocked, planMission, supplySeats, surveyOf, unlockTech,
 } from '../sim/missions';
@@ -309,7 +309,7 @@ export class MissionsPanel implements Panel {
         out.push(el('p', 'muted small', `${getBody(d.target).name} ist erst zu ${fmt(surveyOf(s, d.target) * 100)} % erkundet. Die Werte der Landestellen sind geschätzt.`));
       }
       const list = el('div', 'site-list');
-      for (const site of sitesOf(d.target)) {
+      for (const site of sitesFor(d.target, getMissionType(d.type).profile === 'outpost')) {
         const sel = site.id === d.site;
         const b = button('', `site-row${sel ? ' active' : ''}`, () => this.setSite(site.id));
         const name = el('span', 'site-name');
@@ -379,7 +379,7 @@ export class MissionsPanel implements Panel {
     // Belohnung und Meilenstein
     const reward = el('p', 'muted small', `Bei Erfolg: +${def.reward.prestige} Prestige, +${def.reward.research} Forschung${def.monthlyResearch ? `, +${def.monthlyResearch} Forschung/Monat im Einsatz` : ''}.`);
     out.push(reward);
-    const ms = MILESTONES.find((m) => m.mission === d.type && (!m.target || m.target === d.target) && !(s.milestones[m.id] ?? []).some((e) => e.nationId === s.nationId));
+    const ms = MILESTONES.find((m) => m.mission === d.type && (m.targets ? m.targets.includes(d.target) : !m.target || m.target === d.target) && !(s.milestones[m.id] ?? []).some((e) => e.nationId === s.nationId));
     if (ms) {
       const by = s.milestones[ms.id] ?? [];
       const box = el('div', 'milestone-hint');
@@ -507,7 +507,7 @@ export class MissionsPanel implements Panel {
 
   /** Landestellen auf der Karte anzeigen und den Körper heranholen. */
   private syncSites(d: Draft): void {
-    const markers = sitesOf(d.target).map((x) => ({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, selected: x.id === d.site }));
+    const markers = sitesFor(d.target, getMissionType(d.type).profile === 'outpost').map((x) => ({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, selected: x.id === d.site }));
     this.map.showSites(d.target, markers, (id) => this.setSite(id));
     const key = `${d.type}:${d.target}`;
     if (key !== this.focusedKey) {

@@ -1,6 +1,6 @@
 import { jdFromDate } from '../core/calendar';
 import type { GameState, MissionState } from '../core/state';
-import { MILESTONES, getMilestone, rankShare } from '../data/milestones';
+import { MILESTONES, getMilestone, rankShare, type MilestoneDef, type MilestoneEvent } from '../data/milestones';
 import { random } from './random';
 
 /**
@@ -66,12 +66,17 @@ function record(state: GameState, id: string, nationId: string, jd: number): num
 
 /** Meilensteine, die eine gerade erfolgreiche Mission des Spielers erfüllt. */
 export function awardMission(state: GameState, mission: MissionState): MilestoneAward[] {
-  return awardWhere(state, (m) => m.mission === mission.type && (!m.target || m.target === mission.target));
+  return awardWhere(state, (m) => m.mission === mission.type && targetMatches(m, mission.target));
 }
 
-/** Meilensteine, die ein Ereignis im Spiel erfüllt (z. B. Stadtgründung). */
-export function awardEvent(state: GameState, event: 'city', target?: string): MilestoneAward[] {
-  return awardWhere(state, (m) => m.event === event && (!m.target || m.target === target));
+function targetMatches(m: MilestoneDef, target?: string): boolean {
+  if (m.targets) return !!target && m.targets.includes(target);
+  return !m.target || m.target === target;
+}
+
+/** Meilensteine, die ein Ereignis im Spiel erfüllt (z. B. Stadtgründung, Beobachtung). */
+export function awardEvent(state: GameState, event: MilestoneEvent, target?: string): MilestoneAward[] {
+  return awardWhere(state, (m) => m.event === event && targetMatches(m, target));
 }
 
 function awardWhere(state: GameState, match: (m: (typeof MILESTONES)[number]) => boolean): MilestoneAward[] {

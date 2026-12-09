@@ -6,7 +6,7 @@ import { getSite } from '../data/sites';
 import { isResearched } from '../sim/research';
 import { unlockTech } from '../sim/missions';
 import {
-  airlockReady, canPlaceModule, canProduce, factoryReady, corridorPath, daysLeft, isLink, occupancy, outpostBalance, roverPosition,
+  airlockReady, canPlaceModule, solarOutput, canProduce, factoryReady, corridorPath, daysLeft, isLink, occupancy, outpostBalance, roverPosition,
   tileDays, tileName,
 } from '../sim/outpost';
 import { activeCrises } from '../sim/crises';
@@ -40,6 +40,7 @@ const PLACE_TEXT = {
   parts: 'Zu wenige Bauteile',
   regolith: 'Zu wenig Regolith',
   city: 'Erst in einer Stadt möglich',
+  world: 'Hier gibt es keinen Boden zum Graben',
   tech: 'Technologie fehlt',
 } as const;
 
@@ -277,6 +278,7 @@ export class OutpostScreen {
       item(c.tech, 'Technologie „Planetare Siedlungen“');
       item(c.crew, `Mindestens ${CITY_POP} Bewohner (jetzt ${o.crew})`);
       item(c.admin, 'Kolonieverwaltung gebaut und verbunden');
+      if (!c.ground) item(false, 'Zu wenig Schwerkraft für eine Stadt');
       row('city', 'Aufstieg zur Stadt', '', '', list);
     }
     row('power', 'Strom', `${fmt(b.powerProd, 1)} / ${fmt(b.powerUse, 1)}`,
@@ -527,8 +529,7 @@ export class OutpostScreen {
       if (!v) return;
       dl.append(el('dt', undefined, k), el('dd', undefined, `${v > 0 ? '+' : '−'}${fmt(Math.abs(v), 1)}${unit}`));
     };
-    const sun = getSite(o.site).props.sun;
-    add('Strom', id === 'solar' ? d.power * (0.3 + 1.4 * sun) : d.power);
+    add('Strom', id === 'solar' ? solarOutput(o, d.power) : d.power);
     add('Atemluft', d.air, '/Tag');
     add('Wasser', d.water, '/Tag');
     add('Nahrung', d.food, '/Tag');

@@ -41,7 +41,11 @@ export type Unlock =
   | 'outpost:modules' | 'outpost:rover' | 'outpost:mining'
   | 'outpost:propellant' | 'outpost:factory' | 'outpost:he3' | 'logistics:routes'
   | 'city:found' | 'city:dome'
-  | 'outpost:medbay' | 'outpost:shelter' | 'outpost:redundancy';
+  | 'outpost:medbay' | 'outpost:shelter' | 'outpost:redundancy'
+  | 'mission:orbiter' | 'mission:telescope' | 'telescope:infrared' | 'telescope:interferometry'
+  | 'reach:asteroids' | 'reach:mars' | 'reach:venus' | 'reach:outer'
+  | 'outpost:reactor' | 'outpost:fusion' | 'outpost:bioregen'
+  | 'env:cold' | 'env:radiation' | 'drive:nuclear' | 'drive:fusion';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -64,6 +68,21 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'outpost:medbay': 'Krankenstation für Außenposten',
   'outpost:shelter': 'Strahlenschutzbunker gegen Sonneneruptionen',
   'outpost:redundancy': 'Halb so viele Ausfälle der Lebenserhaltung',
+  'mission:orbiter': 'Mission: Planetenorbiter (vollständige Kartierung)',
+  'mission:telescope': 'Mission: Weltraumteleskop',
+  'telescope:infrared': 'Infrarot-Teleskope für Exoplaneten-Atmosphären',
+  'telescope:interferometry': 'Beobachtung: Bild eines Schwarzen Lochs',
+  'reach:asteroids': 'Außenposten auf Ceres, Phobos und Deimos',
+  'reach:mars': 'Außenposten auf dem Mars',
+  'reach:venus': 'Schwebende Wolkenstadt über der Venus',
+  'reach:outer': 'Außenposten auf den Monden von Jupiter und Saturn',
+  'outpost:reactor': 'Modul: Oberflächenreaktor',
+  'outpost:fusion': 'Modul: Fusionskraftwerk',
+  'outpost:bioregen': 'Gewächshäuser liefern 50 % mehr Nahrung',
+  'env:cold': 'Halber Heizbedarf in eisigen Welten',
+  'env:radiation': 'Strahlung belastet die Crew nur halb so stark',
+  'drive:nuclear': 'Interplanetare Flüge 25 % kürzer',
+  'drive:fusion': 'Interplanetare Flüge nur halb so lang',
 };
 
 export interface TechDef {
@@ -346,6 +365,122 @@ export const TECHS: TechDef[] = [
     description: 'Jedes Bauteil dokumentiert, jeder Fehler nachverfolgt.',
     modifiers: { upkeep: 0.1 },
   },
+  // --- Zukunft: ab den 1990ern bis 2150 ----------------------------------------
+  {
+    id: 'planetary_orbiter', name: 'Planetenorbiter', branch: 'spacecraft', year: 1976, cost: 520, requires: ['planetary_probe', 'interplanetary_comm'],
+    description: 'Sonden schwenken in eine Umlaufbahn ein und kartieren Planeten und Monde vollständig.',
+    unlocks: ['mission:orbiter'],
+  },
+  {
+    id: 'space_telescope', name: 'Weltraumteleskop', branch: 'spacecraft', year: 1990, cost: 1200, requires: ['space_station', 'microprocessor'],
+    description: 'Ein Spiegel über der Atmosphäre sieht schärfer als jedes Teleskop am Boden.',
+    unlocks: ['mission:telescope'],
+  },
+  {
+    id: 'autonomous_systems', name: 'Autonome Systeme', branch: 'electronics', year: 1995, cost: 1300, requires: ['microprocessor', 'interplanetary_comm'],
+    description: 'Sonden und Rover entscheiden selbst, wenn das Funksignal Minuten braucht.',
+    modifiers: { research: 0.1 },
+  },
+  {
+    id: 'surface_reactor', name: 'Oberflächenreaktor', branch: 'engineering', year: 1995, cost: 1400, requires: ['rtg', 'pressure_domes'],
+    description: 'Ein kompakter Kernreaktor liefert Strom, wo die Sonne kaum scheint.',
+    unlocks: ['outpost:reactor'],
+  },
+  {
+    id: 'commercial_space', name: 'Kommerzielle Raumfahrt', branch: 'society', year: 2005, cost: 1500, requires: ['planetary_settlements'],
+    description: 'Private Firmen übernehmen Transporte – der Staat zahlt für Ergebnisse statt für Raketen.',
+    modifiers: { budget: 0.05, upkeep: 0.05 },
+  },
+  {
+    id: 'reusable_boosters', name: 'Wiederverwendbare Stufen', branch: 'propulsion', year: 2015, cost: 1600, requires: ['reusable_concept', 'autonomous_systems'],
+    description: 'Erststufen landen senkrecht und fliegen wieder. Bauvorhaben werden günstiger.',
+    modifiers: { construction: 0.1 },
+  },
+  {
+    id: 'interferometry', name: 'Weltweite Interferometrie', branch: 'electronics', year: 2019, cost: 1700, requires: ['autonomous_systems', 'space_telescope'],
+    description: 'Radioschüsseln auf allen Kontinenten bilden ein Teleskop so groß wie die Erde.',
+    unlocks: ['telescope:interferometry'],
+  },
+  {
+    id: 'infrared_telescope', name: 'Infrarot-Weltraumteleskop', branch: 'spacecraft', year: 2021, cost: 1900, requires: ['space_telescope'],
+    description: 'Ein gefalteter Goldspiegel im tiefen Kalten sieht die ersten Galaxien und fremde Atmosphären.',
+    unlocks: ['telescope:infrared'],
+  },
+  {
+    id: 'asteroid_rendezvous', name: 'Asteroidenbergbau', branch: 'spacecraft', year: 2028, cost: 2200, requires: ['planetary_orbiter', 'helium3_extraction'],
+    description: 'Andocken an Körper ohne nennenswerte Schwerkraft – und dort graben.',
+    unlocks: ['reach:asteroids'],
+  },
+  {
+    id: 'interplanetary_transit', name: 'Interplanetare Raumschiffe', branch: 'propulsion', year: 2030, cost: 2500, requires: ['reusable_boosters', 'radiation_shielding'],
+    description: 'Monatelange Flüge mit Crew zum Mars, mit Strahlenschutz und Vorräten für die Rückkehr.',
+    unlocks: ['reach:mars'],
+  },
+  {
+    id: 'bioregenerative', name: 'Bioregenerative Kreisläufe', branch: 'life', year: 2035, cost: 2400, requires: ['redundant_systems'],
+    description: 'Algen, Pilze und Insekten schließen den Nahrungskreislauf fast vollständig.',
+    unlocks: ['outpost:bioregen'],
+  },
+  {
+    id: 'nuclear_thermal', name: 'Nuklearthermischer Antrieb', branch: 'propulsion', year: 2040, cost: 3000, requires: ['interplanetary_transit', 'surface_reactor'],
+    description: 'Ein Reaktor heizt Wasserstoff auf – doppelt so effizient wie chemische Triebwerke.',
+    unlocks: ['drive:nuclear'],
+  },
+  {
+    id: 'aerostat_habitats', name: 'Schwebende Habitate', branch: 'spacecraft', year: 2045, cost: 3200, requires: ['interplanetary_transit', 'pressure_domes'],
+    description: 'In 55 km Höhe herrschen auf der Venus Erddruck und Zimmertemperatur. Atemluft ist dort ein Auftriebsgas.',
+    unlocks: ['reach:venus'],
+  },
+  {
+    id: 'quantum_computing', name: 'Quantencomputer', branch: 'electronics', year: 2045, cost: 3300, requires: ['interferometry'],
+    description: 'Simulationen von Molekülen und Bahnen in Sekunden statt Jahren.',
+    modifiers: { research: 0.15 },
+  },
+  {
+    id: 'cryo_engineering', name: 'Kältetechnik', branch: 'engineering', year: 2052, cost: 3500, requires: ['surface_reactor', 'nuclear_thermal'],
+    description: 'Isolierung und Wärmerückgewinnung für Welten bei −180 °C.',
+    unlocks: ['env:cold'],
+  },
+  {
+    id: 'ice_moon_habitats', name: 'Habitate auf Eismonden', branch: 'spacecraft', year: 2056, cost: 3800, requires: ['cryo_engineering', 'aerostat_habitats'],
+    description: 'Basen unter Eis und in Methandunst – bei Jupiter und Saturn.',
+    unlocks: ['reach:outer'],
+  },
+  {
+    id: 'interplanetary_governance', name: 'Interplanetare Verwaltung', branch: 'society', year: 2060, cost: 3600, requires: ['commercial_space'],
+    description: 'Gemeinsame Regeln für Städte, die Lichtminuten voneinander entfernt sind.',
+    modifiers: { budget: 0.08 },
+  },
+  {
+    id: 'ai_assistants', name: 'KI-Assistenz', branch: 'electronics', year: 2070, cost: 4200, requires: ['quantum_computing'],
+    description: 'Jede Crew hat Fachleute aller Gebiete im Ohr – Planung, Medizin, Wartung.',
+    modifiers: { research: 0.1, upkeep: 0.1 },
+  },
+  {
+    id: 'fusion_power', name: 'Fusionskraftwerk', branch: 'engineering', year: 2075, cost: 5000, requires: ['cryo_engineering', 'quantum_computing'],
+    description: 'Helium-3 und Deuterium verschmelzen – Strom im Überfluss, kaum Abfall.',
+    unlocks: ['outpost:fusion'],
+  },
+  {
+    id: 'radiation_genetics', name: 'Strahlenresistenz', branch: 'life', year: 2080, cost: 4800, requires: ['bioregenerative', 'quantum_computing'],
+    description: 'Gentherapien reparieren Strahlenschäden, bevor sie krank machen.',
+    unlocks: ['env:radiation'],
+  },
+  {
+    id: 'fusion_drive', name: 'Fusionsantrieb', branch: 'propulsion', year: 2085, cost: 5600, requires: ['nuclear_thermal', 'fusion_power'],
+    description: 'Dauerschub statt Hohmann-Bahn: der Mars ist Wochen entfernt, nicht Monate.',
+    unlocks: ['drive:fusion'],
+  },
+  {
+    id: 'light_sail', name: 'Lichtsegel', branch: 'propulsion', year: 2120, cost: 7000, requires: ['fusion_drive'],
+    description: 'Hauchdünne Segel, von Lasern auf einen Bruchteil der Lichtgeschwindigkeit getrieben.',
+    modifiers: { research: 0.05 },
+  },
+  {
+    id: 'interstellar_initiative', name: 'Interstellare Initiative', branch: 'society', year: 2140, cost: 8000, requires: ['interplanetary_governance', 'light_sail'],
+    description: 'Die Menschheit plant gemeinsam den Flug zu einem anderen Stern.',
+    modifiers: { budget: 0.05, research: 0.1 },
+  },
 ];
 
 export const TECH_BY_ID: ReadonlyMap<string, TechDef> = new Map(TECHS.map((t) => [t.id, t]));
@@ -366,4 +501,13 @@ export function techForUnlock(unlock: Unlock): TechDef {
   const t = TECHS.find((x) => x.unlocks?.includes(unlock));
   if (!t) throw new Error(`Keine Technologie schaltet ${unlock} frei`);
   return t;
+}
+
+/** Ab hier ist die Zeitachse des Baums gestaucht: ein Abschnitt steht für mehrere Jahre */
+export const AXIS_COMPRESS_FROM = 1990;
+const YEARS_PER_STEP = 4;
+
+/** Position eines Jahres auf der Zeitachse des Technologiebaums (in Abschnitten) */
+export function techAxis(year: number): number {
+  return year <= AXIS_COMPRESS_FROM ? year : AXIS_COMPRESS_FROM + (year - AXIS_COMPRESS_FROM) / YEARS_PER_STEP;
 }

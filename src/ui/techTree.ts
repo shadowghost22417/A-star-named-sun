@@ -1,6 +1,6 @@
 import type { Game } from '../core/game';
 import { getFacility } from '../data/facilities';
-import { BRANCHES, getTech, TECHS, UNLOCK_NAMES, type TechDef } from '../data/techs';
+import { AXIS_COMPRESS_FROM, BRANCHES, getTech, techAxis, TECHS, UNLOCK_NAMES, type TechDef } from '../data/techs';
 import { monthlyResearch } from '../sim/economy';
 import {
   earlyFactor, researchPath, techCost, techModifiers, techProgress, techStatus, yearFraction, type TechStatus,
@@ -14,7 +14,7 @@ import type { Panel } from './panels';
  * Die Linie „Heute“ zeigt das aktuelle Jahr – alles rechts davon ist „vor seiner Zeit“ und teurer.
  */
 const YEAR_START = 1955;
-const YEAR_END = Math.max(1977, ...TECHS.map((t) => Math.ceil(t.year)));
+const YEAR_END = Math.max(1977, ...TECHS.map((t) => Math.ceil(t.year)) ) + 2;
 const YEAR_W = 150;
 const PAD_X = 28;
 const NODE_W = 140;
@@ -22,7 +22,7 @@ const NODE_H = 58;
 const LANE_H = 92;
 const RULER_H = 34;
 
-const xOf = (year: number) => PAD_X + (year - YEAR_START) * YEAR_W;
+const xOf = (year: number) => PAD_X + (techAxis(year) - techAxis(YEAR_START)) * YEAR_W;
 const laneIndex = (t: TechDef) => BRANCHES.findIndex((b) => b.id === t.branch);
 const yOf = (t: TechDef) => RULER_H + laneIndex(t) * LANE_H + (LANE_H - NODE_H) / 2;
 
@@ -69,6 +69,8 @@ export class TechTreePanel implements Panel {
     const ruler = el('div', 'tree-ruler');
     ruler.style.width = `${width}px`;
     for (let y = YEAR_START; y <= YEAR_END; y++) {
+      // Im gestauchten Teil nur jedes fünfte Jahr beschriften
+      if (y > AXIS_COMPRESS_FROM && y % 5 !== 0) continue;
       const tick = el('span', 'tick', String(y));
       tick.style.left = `${xOf(y)}px`;
       ruler.append(tick);

@@ -55,6 +55,10 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     for (const o of data.outposts ?? []) o.crises ??= [];
     data = { ...data, version: 8 };
   }
+  if (data.version === 8) {
+    // v8: Raster und Daten bleiben, neu sind Beobachtungen (Standardwert) und weitere Welten
+    data = { ...data, version: 9 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 

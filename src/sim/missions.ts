@@ -3,11 +3,12 @@ import { getBody } from '../data/bodies';
 import { getFacility, type FacilityId } from '../data/facilities';
 import { getMissionType, MISSION_TYPES, needsSite, OUTER_TARGETS, type MissionTypeDef, type MissionTypeId } from '../data/missions';
 import { getNation, launchCostFactor } from '../data/nations';
-import { getSite, type SiteDef } from '../data/sites';
+import { getSite, sitesFor, type SiteDef } from '../data/sites';
 import { TECHS, techForUnlock, type TechDef, type Unlock } from '../data/techs';
 import { random } from './random';
 import { isResearched } from './research';
-import { MOON_TRANSFER_DAYS, nextWindow, transferDays } from './transfer';
+import { isInterplanetary, MOON_TRANSFER_DAYS, nextWindow, transferDays } from './transfer';
+import { worldOf } from '../data/worlds';
 import {
   cargoCost, cargoMass, MODULE_BY_ID, SUPPLY_BY_ID, SUPPLY_CAPACITY, SUPPLY_SEATS, SPACEPORT_CAPACITY, COLONIST_SEATS, type ModuleId, type SupplyId,
 } from '../data/modules';
@@ -51,6 +52,13 @@ export interface MissionPlan {
 }
 
 /** Nutzlast eines Versorgungsflugs (t) */
+/** Bessere Antriebe verkürzen interplanetare Flüge. */
+export function driveSpeed(state: GameState): number {
+  if (isResearched(state, techForUnlock('drive:fusion').id)) return 0.5;
+  if (isResearched(state, techForUnlock('drive:nuclear').id)) return 0.75;
+  return 1;
+}
+
 export function supplyCapacity(state: GameState, target?: string): number {
   const base = SUPPLY_CAPACITY[Math.max(0, state.facilities.launchpad.level - 1)] ?? 0;
   const o = target ? getOutpost(state, target) : undefined;
@@ -198,6 +206,12 @@ export function planMission(
   }
   if (needsSite(def) && !site) {
     blockers.push({ kind: 'site', text: 'Landestelle wählen' });
+  } else if (site && needsSite(def) && !sitesFor(target, def.profile === 'outpost').some((x) => x.id === site.id)) {
+    blockers.push({ kind: 'site', text: def.profile === 'outpost' ? 'Hier ist kein Außenposten möglich' : 'Hier kann nicht gelandet werden' });
+  }
+  const world = worldOf(target);
+  if ((def.profile === 'outpost' || def.profile === 'supply') && world.reach && !isResearched(state, unlockTech(world.reach).id)) {
+    blockers.push({ kind: 'tech', text: `${getBody(target).name} benötigt ${unlockTech(world.reach).name}` });
   }
   if (def.profile === 'outpost' && outpost) {
     blockers.push({ kind: 'exists', text: `Auf ${getBody(target).name} gibt es bereits einen Außenposten` });
@@ -210,6 +224,7 @@ export function planMission(
     if (totals.mass === 0 && crew === 0) blockers.push({ kind: 'cargo', text: 'Fracht oder Crew auswählen' });
     const seats = supplySeats(state);
     if (crew > seats) blockers.push({ kind: 'cargo', text: `Höchstens ${seats} Personen pro Flug` });
+    if (world.floating && (cargo.rover ?? 0) > 0) blockers.push({ kind: 'cargo', text: 'Rover sind in einer Wolkenstadt nutzlos' });
     if (Object.entries(cargo).some(([id, n]) => n && MODULE_BY_ID.get(id as ModuleId)?.city)) {
       blockers.push({ kind: 'cargo', text: 'Stadtgebäude werden vor Ort gebaut' });
     }
@@ -242,10 +257,11 @@ export function planMission(
   const readyJd = state.jd + prepDays;
   const windowJd = nextWindow(target, readyJd);
   const launchJd = nextLaunchSlot(state, windowJd);
-  const travelDays = transferDays(target);
+  const travelDays = transferDays(target, driveSpeed(state));
   const arriveJd = launchJd + travelDays;
   const endJd = arriveJd + def.operatingDays;
-  const returnJd = def.profile === 'crewedLanding' || reusable ? endJd + MOON_TRANSFER_DAYS : undefined;
+  const returnJd = def.profile === 'crewedLanding' || reusable
+    ? endJd + (isInterplanetary(target) ? travelDays : MOON_TRANSFER_DAYS) : undefined;
   const factors = successFactors(state, def, target, site);
   const chance = successChance(state, def, target, site);
 
@@ -285,6 +301,7 @@ export function orderMission(
     m.crew = crew;
   }
   if (plan.def.profile === 'outpost') m.crew = 2;
+  if (type === 'telescope') m.tier = isResearched(state, techForUnlock('telescope:infrared').id) ? 2 : 1;
   state.funds -= plan.cost;
   state.missions.push(m);
   return m;

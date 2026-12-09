@@ -67,6 +67,10 @@ export interface MissionState {
   exports?: Record<string, number>;
   /** Gehört zu einer Frachtroute */
   routeId?: number;
+  /** Weltraumteleskop: Generation (2 = Infrarot) */
+  tier?: number;
+  /** Laufender Beobachtungsauftrag eines Teleskops */
+  observation?: { id: string; progress: number };
 }
 
 /** Automatisch wiederkehrender Versorgungsflug */
@@ -233,9 +237,11 @@ export interface GameState {
   nextRouteId: number;
   /** Erlöse aus Exporten, die mit der nächsten Monatsabrechnung gebucht werden */
   pendingExport: number;
+  /** Abgeschlossene Beobachtungsaufträge */
+  observations: string[];
 }
 
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;
@@ -268,5 +274,6 @@ export function createInitialState(): GameState {
     routes: [],
     nextRouteId: 1,
     pendingExport: 0,
+    observations: [],
   };
 }

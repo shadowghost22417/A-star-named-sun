@@ -63,7 +63,7 @@ describe('Stadtgründung', () => {
   it('braucht Technologie, 50 Einwohner und eine verbundene Kolonieverwaltung', () => {
     const g = newGame();
     const o = town(g);
-    expect(foundingChecks(g.state, o)).toEqual({ tech: true, crew: true, admin: true });
+    expect(foundingChecks(g.state, o)).toEqual({ tech: true, crew: true, admin: true, ground: true });
     o.crew = 40;
     expect(canFoundCity(g.state, o)).toBe(false);
     o.crew = 60;
@@ -267,7 +267,7 @@ describe('Stadt in Wirtschaft und Logistik', () => {
     oo.outposts[0].tiles[0].x = 19;
     oo.outposts[0].tiles[0].y = 19;
     const s = deserialize(JSON.stringify(oo))!;
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     expect(s.outposts[0].tiles[0].x).toBe(31);
     expect(core.x).toBe(C);
   });
