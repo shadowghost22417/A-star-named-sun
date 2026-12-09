@@ -59,6 +59,10 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     // v8: Raster und Daten bleiben, neu sind Beobachtungen (Standardwert) und weitere Welten
     data = { ...data, version: 9 };
   }
+  if (data.version === 9) {
+    // v9: neue Asteroiden und Bergbausonden – keine neuen Pflichtfelder
+    data = { ...data, version: 10 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 

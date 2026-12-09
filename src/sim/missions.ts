@@ -443,6 +443,16 @@ export function updateMissions(state: GameState): MissionEvent[] {
   return events;
 }
 
+/** Erlös pro Monat aus Bergbausonden (Mio. $) */
+export function minerIncome(state: GameState): number {
+  let sum = 0;
+  for (const m of state.missions) {
+    const def = getMissionType(m.type);
+    if (m.phase === 'operating' && def.monthlyExport) sum += def.monthlyExport * (worldOf(m.target).ore ?? 1);
+  }
+  return sum;
+}
+
 /** Forschung pro Monat aus laufenden Einsätzen (Satelliten, Sonden, Stationen). */
 export function missionResearch(state: GameState): number {
   let sum = 0;

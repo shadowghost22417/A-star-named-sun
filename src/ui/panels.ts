@@ -19,7 +19,7 @@ export interface Panel {
   hide?(): void;
 }
 
-const KIND_DE: Record<BodyDef['kind'], string> = { star: 'Stern', planet: 'Planet', dwarf: 'Zwergplanet', moon: 'Mond' };
+const KIND_DE: Record<BodyDef['kind'], string> = { star: 'Stern', planet: 'Planet', dwarf: 'Zwergplanet', asteroid: 'Asteroid', moon: 'Mond' };
 
 function formatPeriod(days: number): string {
   if (days < 2) return `${fmt(days * 24, 1)} Stunden`;

@@ -1,9 +1,12 @@
 import type { Unlock } from './techs';
 import { OUTPOST_BODIES } from './worlds';
 
+/** Asteroiden, an denen Bergbausonden arbeiten können */
+export const MINER_TARGETS = ['eros', 'vesta', 'ceres', 'psyche', 'bennu'];
+
 /** Ziele für Planetenorbiter und Landesonden außerhalb des Erde-Mond-Systems */
-const ORBITER_TARGETS = ['mercury', 'venus', 'mars', 'phobos', 'deimos', 'ceres', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
-const LANDER_TARGETS = ['moon', 'mars', 'venus', 'phobos', 'ceres', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
+const ORBITER_TARGETS = ['mercury', 'venus', 'mars', 'phobos', 'deimos', 'ceres', 'vesta', 'psyche', 'eros', 'bennu', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
+const LANDER_TARGETS = ['moon', 'mars', 'venus', 'phobos', 'ceres', 'vesta', 'eros', 'bennu', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
 
 /**
  * Missionstypen. Kosten in Mio. $, Zeiten in Tagen.
@@ -12,7 +15,7 @@ const LANDER_TARGETS = ['moon', 'mars', 'venus', 'phobos', 'ceres', 'io', 'europ
 
 export type MissionTypeId =
   | 'satellite' | 'lunar_probe' | 'crewed_orbit' | 'planetary_probe'
-  | 'docking' | 'lander' | 'moon_landing' | 'station' | 'outpost' | 'supply' | 'orbiter' | 'telescope';
+  | 'docking' | 'lander' | 'moon_landing' | 'station' | 'outpost' | 'supply' | 'orbiter' | 'telescope' | 'miner';
 
 /**
  * earthOrbit – bleibt im Erdorbit
@@ -52,6 +55,8 @@ export interface MissionTypeDef {
   reward: { prestige: number; research: number };
   /** Forschung pro Monat während des Einsatzes */
   monthlyResearch?: number;
+  /** Erlös pro Monat aus dem Abbau (Mio. $, mal Ertrag des Ziels) */
+  monthlyExport?: number;
 }
 
 export const MISSION_TYPES: MissionTypeDef[] = [
@@ -138,6 +143,13 @@ export const MISSION_TYPES: MissionTypeDef[] = [
     profile: 'earthOrbit', crewed: false, targets: ['earth'],
     cost: 260, prepDays: 480, pad: 3, tracking: 2, reliability: 0.85, operatingDays: 3650,
     reward: { prestige: 12, research: 60 }, monthlyResearch: 6,
+  },
+  {
+    id: 'miner', name: 'Bergbausonde', short: 'Miner', unlock: 'reach:asteroids',
+    description: 'Ein Roboter dockt an einem Asteroiden an, baut Metalle ab und schickt Erzkapseln zur Erde. Fünf Jahre Einnahmen.',
+    profile: 'orbiter', crewed: false, targets: MINER_TARGETS,
+    cost: 420, prepDays: 300, pad: 3, tracking: 3, reliability: 0.8, operatingDays: 1826,
+    reward: { prestige: 8, research: 40 }, monthlyResearch: 1, monthlyExport: 12,
   },
 ];
 

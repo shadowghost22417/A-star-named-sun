@@ -40,7 +40,7 @@ function newGame(all = true): Game {
   g.chooseNation('usa');
   if (all) g.state.tech.researched = TECHS.map((t) => t.id);
   g.state.funds = 100_000;
-  for (const f of Object.values(g.state.facilities)) f.level = 9;
+  for (const f of Object.values(g.state.facilities)) f.level = 3;
   return g;
 }
 
@@ -200,7 +200,43 @@ describe('Weltraumteleskope', () => {
     const old: Record<string, unknown> = JSON.parse(JSON.stringify({ ...g.state, version: 8 }));
     delete old.observations;
     const s = deserialize(JSON.stringify(old))!;
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(10);
     expect(s.observations).toEqual([]);
+  });
+});
+
+import { MINER_TARGETS } from '../src/data/missions';
+import { computeMonth } from '../src/sim/economy';
+import { minerIncome } from '../src/sim/missions';
+
+describe('Asteroidenbergbau', () => {
+  it('Bergbausonden bringen monatlich Geld, Psyche am meisten', () => {
+    const g = newGame();
+    expect(MINER_TARGETS).toContain('psyche');
+    const m = orderMission(g.state, 'miner', 'eros')!;
+    expect(m).not.toBeNull();
+    expect(minerIncome(g.state)).toBe(0);
+    m.phase = 'operating';
+    const eros = minerIncome(g.state);
+    expect(eros).toBeGreaterThan(0);
+    m.target = 'psyche';
+    expect(minerIncome(g.state)).toBeGreaterThan(eros);
+    expect(computeMonth(g.state).income.some((i) => i.label === 'Asteroidenbergbau')).toBe(true);
+  });
+
+  it('Bergbausonden brauchen die Asteroiden-Technologie', () => {
+    const g = newGame();
+    without(g, 'reach:asteroids');
+    expect(planMission(g.state, 'miner', 'eros').blockers.some((b) => b.kind === 'tech')).toBe(true);
+  });
+
+  it('Außenposten auf Psyche: viel Metall, keine Stadt', () => {
+    const g = newGame();
+    const site = sitesFor('psyche', true)[0];
+    g.state.surveyed.psyche = 1;
+    expect(site.props.metals).toBeGreaterThanOrEqual(0.9);
+    expect(planMission(g.state, 'outpost', 'psyche', site.id).blockers).toHaveLength(0);
+    const o = createOutpost(g.state, 'psyche', site.id, 2);
+    expect(foundingChecks(g.state, o).ground).toBe(false);
   });
 });

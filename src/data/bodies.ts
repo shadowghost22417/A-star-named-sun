@@ -7,7 +7,7 @@
  * Monde: vereinfachte Kreisbahnen um ihren Mutterkörper.
  */
 
-export type BodyKind = 'star' | 'planet' | 'dwarf' | 'moon';
+export type BodyKind = 'star' | 'planet' | 'dwarf' | 'asteroid' | 'moon';
 
 /** Bahnelemente: Winkel in Grad, a in AE; *Rate = Änderung pro Julianischem Jahrhundert. */
 export interface OrbitalElements {
@@ -90,6 +90,26 @@ export const BODIES: BodyDef[] = [
     // Näherung aus Bahndaten (a, e, i, Ω, ω, M zu J2000).
     elements: el(2.7675, 0.0758, 10.59, 153.9 + 6.07, 153.9, 80.3, 0, 0, 0, 7_826, 0, 0),
     description: 'Größter Körper im Asteroidengürtel. Wassereis im Inneren – idealer Zwischenstopp.',
+  },
+  {
+    id: 'vesta', name: 'Vesta', kind: 'asteroid', parent: 'sun', radiusKm: 263, gravity: 0.025, color: 0x9a948a,
+    elements: el(2.3615, 0.0887, 7.14, 255.05 + 205.7, 255.05, 103.85, 0, 0, 0, 9_917, 0, 0),
+    description: 'Zweitgrößter Asteroid, ein zerbrochener Protoplanet mit Eisen-Nickel-Kern und riesigem Südpolbecken.',
+  },
+  {
+    id: 'psyche', name: 'Psyche', kind: 'asteroid', parent: 'sun', radiusKm: 113, gravity: 0.015, color: 0xa8a49c,
+    elements: el(2.921, 0.134, 3.1, 19 + 110, 19, 150.0, 0, 0, 0, 7_214, 0, 0),
+    description: 'Ein Metallasteroid – womöglich der freigelegte Kern einer frühen Welt. Eisen, Nickel, Edelmetalle.',
+  },
+  {
+    id: 'eros', name: 'Eros', kind: 'asteroid', parent: 'sun', radiusKm: 8.4, gravity: 0.0006, color: 0x9c8a74,
+    elements: el(1.458, 0.223, 10.83, 123.2 + 320, 123.2, 304.3, 0, 0, 0, 20_455, 0, 0),
+    description: 'Erdnaher Asteroid in Erdnussform. Kurze Wege, gutes Gestein.',
+  },
+  {
+    id: 'bennu', name: 'Bennu', kind: 'asteroid', parent: 'sun', radiusKm: 0.25, gravity: 0.00001, color: 0x55524e,
+    elements: el(1.126, 0.204, 6.03, 68.3 + 101.7, 68.3, 2.06, 0, 0, 0, 30_100, 0, 0),
+    description: 'Ein loser Schutthaufen aus Kohlenstoffgestein, kaum größer als ein Stadion. Wasser in den Mineralen.',
   },
   {
     id: 'jupiter', name: 'Jupiter', kind: 'planet', parent: 'sun', radiusKm: 69_911, gravity: 2.53, color: 0xd4a77a,

@@ -72,7 +72,7 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:telescope': 'Mission: Weltraumteleskop',
   'telescope:infrared': 'Infrarot-Teleskope für Exoplaneten-Atmosphären',
   'telescope:interferometry': 'Beobachtung: Bild eines Schwarzen Lochs',
-  'reach:asteroids': 'Außenposten auf Ceres, Phobos und Deimos',
+  'reach:asteroids': 'Bergbausonden und Außenposten auf Asteroiden, Phobos und Deimos',
   'reach:mars': 'Außenposten auf dem Mars',
   'reach:venus': 'Schwebende Wolkenstadt über der Venus',
   'reach:outer': 'Außenposten auf den Monden von Jupiter und Saturn',
