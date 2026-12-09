@@ -96,6 +96,17 @@ export interface TileState {
   /** Geleistete Bautage */
   progress: number;
   done: boolean;
+  /** Ausgefallen – die Crew repariert es wie eine Baustelle */
+  repair?: boolean;
+}
+
+export type CrisisKind = 'flare' | 'storm';
+
+/** Laufende Krise an einem Außenposten */
+export interface CrisisState {
+  kind: CrisisKind;
+  startJd: number;
+  endJd: number;
 }
 
 export interface RoverState {
@@ -160,6 +171,8 @@ export interface OutpostState {
   airlessDays: number;
   /** Gesetzt, sobald der Außenposten zur Hauptstadt erhoben wurde */
   city?: CityState;
+  /** Laufende Krisen (Sonneneruption, Staubsturm) */
+  crises?: CrisisState[];
 }
 
 export interface MilestoneEntry {
@@ -222,7 +235,7 @@ export interface GameState {
   pendingExport: number;
 }
 
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;

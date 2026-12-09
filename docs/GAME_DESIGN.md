@@ -117,7 +117,7 @@ Jeder Meilenstein ist spielbar/testbar und wird einzeln committet auf `claude/st
 6. **M5 – Außenposten-Bau** ✅: Lokalansicht auf dem Mond (an der gewählten Landestelle), Rover fahren sichtbar über die Oberfläche, Rasterbau von Kern, Gängen, Räumen; Verbindungsprüfung; Luft/Strom/Wasser/Nahrung; Crew & Moral; Lieferung per Fracht.
 7. **M6 – Ressourcen & Logistik** ✅: Abbau, Lager, Frachtrouten zwischen Körpern, ISRU-Treibstoff.
 8. **M7 – Stadt-Phase** ✅: Aufstieg zur Hauptstadt, Straßen, Zonen malen, Nachfrage, automatisches Gebäudewachstum, Dienste, einzeln platzierte Spezialgebäude (Raumhafen).
-9. **M8 – Bedürfnisse vertiefen**: Gesundheit, Bildung, Freizeit, Moral, Abwanderung, Krisenereignisse (Staubsturm, Sonneneruption, Ausfall der Lebenserhaltung).
+9. **M8 – Bedürfnisse vertiefen** ✅: Gesundheit, Bildung, Freizeit, Moral, Abwanderung, Krisenereignisse (Staubsturm, Sonneneruption, Ausfall der Lebenserhaltung).
 10. **M9 – Weitere Welten**: Mars, Venus, Asteroiden, Jupiter-/Saturnmonde mit eigenen Umweltregeln; Weltraumteleskope mit Beobachtungsaufträgen (Exoplaneten, Schwarzes Loch); Techs bis 2150.
 11. **M10 – Politur**: Ziele/Wertung, Tutorial, Ereignisse, Balancing, Sound, Performance.
 

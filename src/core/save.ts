@@ -50,6 +50,11 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     }
     data = { ...data, version: 7 };
   }
+  if (data.version === 7) {
+    // v7 kannte noch keine Krisen
+    for (const o of data.outposts ?? []) o.crises ??= [];
+    data = { ...data, version: 8 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 

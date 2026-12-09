@@ -47,7 +47,12 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Bauplatz (64×64), Straßen, gemalte Zonen (Wohnen, Industrie, Gewerbe, Forschung) mit Nachfrage;
   Gebäude wachsen unter Kuppeln nahe Straßen von selbst und steigen mit Klinik, Schule und Park auf
   bis Stufe 3. Raumhafen (+8 t Nutzlast), Siedlerflüge mit 12 Plätzen, Steuern, Abwanderung bei Mangel
-- Als Nächstes: **M8 – Bedürfnisse vertiefen**
+- **M8 – Bedürfnisse vertiefen** ✅ Gesundheit, Freizeit und (in Städten) Bildung als Versorgungsgrad je
+  Person; neue Module Gemeinschaftsraum, Krankenstation und Strahlenschutzbunker. Moral aus sichtbaren
+  Faktoren („drückt: Enge“), kranke Crews arbeiten langsamer, Unzufriedene kehren zur Erde zurück.
+  Krisen: Sonneneruptionen, Staubstürme (Mars), Mondbeben und Ausfälle der Lebenserhaltung, die die Crew
+  repariert; Werkstatt und die Technologie „Redundante Systeme“ senken die Ausfallrate
+- Als Nächstes: **M9 – Weitere Welten**
 
 ## Entwicklung
 

@@ -9,7 +9,8 @@ import type { Unlock } from './techs';
 export type ModuleId =
   | 'core' | 'quarters' | 'lifesupport' | 'solar' | 'greenhouse' | 'lab'
   | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad' | 'propellant' | 'factory'
-  | 'admin' | 'dome' | 'clinic' | 'school' | 'park' | 'spaceport';
+  | 'admin' | 'dome' | 'clinic' | 'school' | 'park' | 'spaceport'
+  | 'medbay' | 'lounge' | 'shelter';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -45,12 +46,16 @@ export interface ModuleDef {
   radius?: number;
   /** Dienst für die Stadtviertel */
   service?: 'health' | 'education' | 'leisure';
+  /** Versorgte Personen je Bedürfnis */
+  health?: number;
+  leisure?: number;
+  education?: number;
 }
 
 export const MODULES: ModuleDef[] = [
   {
     id: 'core', name: 'Kernmodul', description: 'Herz des Außenpostens: Andockknoten, Notstrom, einfache Lebenserhaltung und Platz für zwei.',
-    w: 2, h: 2, mass: 0, cost: 0, buildDays: 0, power: 2, air: 1, crew: 2, storage: 120,
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 0, power: 2, air: 1, crew: 2, storage: 120, health: 4, leisure: 2,
   },
   {
     id: 'quarters', name: 'Wohnquartier', description: 'Schlafkojen, Küche und ein Fenster. Platz für vier.',
@@ -66,7 +71,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     id: 'greenhouse', name: 'Gewächshaus', description: 'Pflanzen liefern Nahrung, etwas Sauerstoff und gute Laune.',
-    w: 3, h: 2, mass: 4, cost: 18, buildDays: 30, power: -3, food: 5, air: 1, water: -1, morale: 0.05,
+    w: 3, h: 2, mass: 4, cost: 18, buildDays: 30, power: -3, food: 5, air: 1, water: -1, morale: 0.05, leisure: 4,
   },
   {
     id: 'lab', name: 'Labor', description: 'Untersucht Proben direkt vor Ort.',
@@ -101,6 +106,18 @@ export const MODULES: ModuleDef[] = [
     w: 3, h: 2, mass: 6, cost: 45, buildDays: 35, power: -4, requires: 'outpost:factory',
   },
   {
+    id: 'lounge', name: 'Gemeinschaftsraum', description: 'Küche, Bildschirm, Sportgeräte – ein Ort, um nicht zu arbeiten.',
+    w: 2, h: 2, mass: 2, cost: 10, buildDays: 12, power: -1, morale: 0.02, leisure: 10,
+  },
+  {
+    id: 'medbay', name: 'Krankenstation', description: 'Ärztin, OP-Tisch und Apotheke. Gesunde Crews arbeiten schneller.',
+    w: 2, h: 2, mass: 3, cost: 18, buildDays: 20, power: -1, health: 12, requires: 'outpost:medbay',
+  },
+  {
+    id: 'shelter', name: 'Strahlenschutzbunker', description: 'Unter Regolith vergraben. Schützt bei Sonneneruptionen.',
+    w: 2, h: 2, mass: 4, cost: 15, buildDays: 25, power: 0, requires: 'outpost:shelter',
+  },
+  {
     id: 'admin', name: 'Kolonieverwaltung', description: 'Rathaus, Gericht und Funkzentrale. Ohne sie wird aus dem Außenposten keine Stadt.',
     w: 3, h: 3, mass: 8, cost: 60, buildDays: 40, power: -3, crew: 10, morale: 0.05, requires: 'city:found',
   },
@@ -110,15 +127,15 @@ export const MODULES: ModuleDef[] = [
   },
   {
     id: 'clinic', name: 'Klinik', description: 'Medizinische Versorgung für die Viertel im Umkreis.',
-    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, radius: 10, service: 'health', city: { parts: 10, regolith: 20 },
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, radius: 10, service: 'health', health: 40, city: { parts: 10, regolith: 20 },
   },
   {
     id: 'school', name: 'Schule', description: 'Bildung für die Kinder der Stadt – und ein wenig Forschung.',
-    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, research: 2, radius: 10, service: 'education', city: { parts: 10, regolith: 20 },
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, research: 2, radius: 10, service: 'education', education: 60, city: { parts: 10, regolith: 20 },
   },
   {
     id: 'park', name: 'Park', description: 'Grün unter der Kuppel. Hebt die Stimmung im Umkreis.',
-    w: 2, h: 2, mass: 0, cost: 0, buildDays: 12, power: -1, morale: 0.02, radius: 7, service: 'leisure', city: { parts: 4, regolith: 12 },
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 12, power: -1, morale: 0.02, radius: 7, service: 'leisure', leisure: 30, city: { parts: 4, regolith: 12 },
   },
   {
     id: 'spaceport', name: 'Raumhafen', description: 'Große Landefläche mit Kränen: Versorgungsflüge tragen mehr und landen sicherer.',
