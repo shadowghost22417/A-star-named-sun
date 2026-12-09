@@ -38,6 +38,17 @@ export function planRivals(state: GameState): void {
   });
 }
 
+/** Neue Meilensteine (aus späteren Versionen) in alte Zeitpläne eintragen. */
+export function completeRivalSchedules(state: GameState): void {
+  for (const r of state.rivals) {
+    for (const m of MILESTONES) {
+      if (r.schedule[m.id] !== undefined) continue;
+      const jitter = -0.3 + random(state) * 1.2;
+      r.schedule[m.id] = Math.max(jdFromYear(m.year + RIVAL_DELAY[r.nationId] + jitter), state.jd + 30);
+    }
+  }
+}
+
 export interface MilestoneAward {
   id: string;
   nationId: string;

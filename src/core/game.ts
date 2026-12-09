@@ -8,6 +8,10 @@ import { applyResearch, dequeue, enqueue } from '../sim/research';
 import { cancelMission, orderMission, updateMissions, type MissionEvent } from '../sim/missions';
 import { awardMission, updateRivals, type MilestoneAward } from '../sim/milestones';
 import type { MissionTypeId } from '../data/missions';
+import type { ModuleId } from '../data/modules';
+import {
+  corridorPath, placeCorridor, placeModule, removeTile, sendRover, updateOutposts, type OutpostEvent,
+} from '../sim/outpost';
 
 export { createInitialState, STATE_VERSION } from './state';
 export type { GameState, SpeedLevel } from './state';
@@ -31,6 +35,7 @@ export interface GameEvents {
   stateReplaced: Record<string, never>;
   nationChosen: { nationId: string };
   mission: MissionEvent;
+  outpost: OutpostEvent;
   milestone: MilestoneAward;
   warning: { text: string };
 }
@@ -96,6 +101,10 @@ export class Game {
         for (const a of awardMission(this.state, ev.mission)) this.bus.emit('milestone', a);
       }
     }
+    for (const ev of updateOutposts(this.state)) {
+      changed = true;
+      this.bus.emit('outpost', ev);
+    }
     for (const a of updateRivals(this.state)) {
       changed = true;
       this.bus.emit('milestone', a);
@@ -151,14 +160,48 @@ export class Game {
   }
 
   /** Mission in Auftrag geben; liefert die Missions-ID oder null. */
-  orderMission(type: MissionTypeId, target: string, site?: string | null): number | null {
-    const m = orderMission(this.state, type, target, site);
+  orderMission(
+    type: MissionTypeId, target: string, site?: string | null, cargo: Record<string, number> = {}, crew = 0,
+  ): number | null {
+    const m = orderMission(this.state, type, target, site, cargo, crew);
     if (m) this.bus.emit('stateChanged', {});
     return m?.id ?? null;
   }
 
   cancelMission(id: number): void {
     if (cancelMission(this.state, id)) this.bus.emit('stateChanged', {});
+  }
+
+  private outpost(id: number) {
+    return this.state.outposts.find((o) => o.id === id);
+  }
+
+  buildModule(outpostId: number, module: ModuleId, x: number, y: number, rotated = false): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && !!placeModule(o, module, x, y, rotated);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
+  }
+
+  buildCorridor(outpostId: number, ax: number, ay: number, bx: number, by: number): number {
+    const o = this.outpost(outpostId);
+    const n = o ? placeCorridor(o, corridorPath(ax, ay, bx, by)) : 0;
+    if (n) this.bus.emit('stateChanged', {});
+    return n;
+  }
+
+  demolish(outpostId: number, tileId: number): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && removeTile(o, tileId);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
+  }
+
+  driveRover(outpostId: number, roverId: number, x: number, y: number): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && sendRover(o, roverId, x, y, this.state.jd);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
   }
 
   setSpeed(speed: SpeedLevel): void {

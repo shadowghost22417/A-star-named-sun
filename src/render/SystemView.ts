@@ -7,7 +7,7 @@ import { getNation } from '../data/nations';
 import { latLonToVector, makeEarthTexture } from './earthTexture';
 import { bodyRotationY, compressAu, displayPosition, displayRadius, eclipticToThree, moonDisplayDistance } from './scale';
 import type { GameState, MissionState } from '../core/state';
-import { getMissionType } from '../data/missions';
+import { getMissionType, landsOnSurface } from '../data/missions';
 import { getSite } from '../data/sites';
 import { hasTransferLine, launchSitePosition, missionPosition, transferLine } from './missionPath';
 
@@ -305,6 +305,13 @@ export class SystemView {
   }
 
   /** Linker Bildschirmbereich ist vom Panel verdeckt: Bildmitte in den freien Bereich schieben. */
+  /** Systemkarte ein-/ausblenden (z. B. während der Außenposten-Ansicht). */
+  setActive(on: boolean): void {
+    this.renderer.domElement.style.display = on ? '' : 'none';
+    this.labelRenderer.domElement.style.display = on ? '' : 'none';
+    if (on) this.resize();
+  }
+
   setInsetLeft(px: number): void {
     if (px === this.insetLeft) return;
     this.insetLeft = px;
@@ -405,7 +412,7 @@ export class SystemView {
     for (const m of this.missions) {
       const def = getMissionType(m.type);
       // Gelandete Sonden/Crews hinterlassen eine Markierung
-      if (m.phase === 'done' && m.site && (def.profile === 'lander' || def.profile === 'crewedLanding')) {
+      if (m.phase === 'done' && m.site && landsOnSurface(def)) {
         this.ensureLanded(m);
       }
       const pos = new THREE.Vector3();

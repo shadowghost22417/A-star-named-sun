@@ -37,6 +37,32 @@ const PATHS = {
   tracking: '<path d="M6.5 8.5a8 8 0 0 0 9 9z"/><path d="M11 13l4-4"/><path d="M15 9l1.5-1.5"/><path d="M9 20h6"/><path d="M12 17.5V20"/>',
   astronauts: '<circle cx="12" cy="10" r="6"/><path d="M8.5 10a3.5 3 0 0 1 7 0"/><path d="M6 20c1-2.5 3.3-4 6-4s5 1.5 6 4"/>',
   press: '<path d="M4 9v6h3l6 4V5L7 9z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+
+  // Außenposten
+  core: '<path d="M12 3.5l7.5 4.25v8.5L12 20.5l-7.5-4.25v-8.5z"/><circle cx="12" cy="12" r="2.5"/>',
+  corridor: '<path d="M3.5 9.5h9v-6"/><path d="M3.5 14.5h14v6"/><path d="M17.5 3.5v6h3"/>',
+  quarters: '<path d="M3.5 18V8"/><path d="M3.5 14h17v4"/><path d="M3.5 11h6.5a2 2 0 0 1 2 2v1"/><circle cx="7" cy="9" r="1.5"/>',
+  lifesupport: '<path d="M4 9h11a3 3 0 1 0-3-3"/><path d="M4 13h15a3 3 0 1 1-3 3"/><path d="M4 17h6"/>',
+  solar: '<path d="M4 15l2-8h12l2 8z"/><path d="M5 11h14"/><path d="M10 7l-1 8"/><path d="M14 7l1 8"/><path d="M12 15v5"/><path d="M8.5 20h7"/>',
+  greenhouse: '<path d="M4 19.5a8 8 0 0 1 16 0z"/><path d="M12 19.5v-5"/><path d="M12 15.5c-2.5 0-3.5-1.5-3.5-3.5 2.5 0 3.5 1.5 3.5 3.5z"/><path d="M12 14.5c2.5 0 3.5-1.5 3.5-3.5-2.5 0-3.5 1.5-3.5 3.5z"/>',
+  storage: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4"/><path d="M12 12v8"/>',
+  mine: '<path d="M4 20l8-8"/><path d="M8.5 5.5c3-2 7.5-2 10 1.5-3.5-1-6.5-.5-8.5 1.5z"/><path d="M14 10l-2-2"/>',
+  workshop: '<path d="M14.5 6.5a4 4 0 0 0-5 5l-6 6 2 2 6-6a4 4 0 0 0 5-5l-2.5 2.5-2-2z"/>',
+  airlock: '<rect x="6" y="3.5" width="12" height="17" rx="6"/><path d="M12 3.5v17"/><path d="M9.5 12h0.01"/><path d="M14.5 12h0.01"/>',
+  landing_pad: '<circle cx="12" cy="12" r="8.5"/><path d="M9 8v8"/><path d="M15 8v8"/><path d="M9 12h6"/>',
+  rover: '<path d="M4 14h16l-2-5H8z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M12 9V5.5h3"/>',
+  select: '<path d="M6 4l12 7-5.5 1.5L10 18z"/>',
+  demolish: '<path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10.5 11v5"/><path d="M13.5 11v5"/>',
+  rotate: '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5v4h-4"/>',
+  outpost: '<path d="M3.5 19.5h17"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/><path d="M12 13V9.5"/><path d="M12 9.5l3-1.5"/>',
+  air: '<path d="M4 9h11a3 3 0 1 0-3-3"/><path d="M4 13h15a3 3 0 1 1-3 3"/>',
+  water: '<path d="M12 3.5c3.5 4.5 6 7.5 6 10.5a6 6 0 0 1-12 0c0-3 2.5-6 6-10.5z"/>',
+  food: '<path d="M12 20.5v-9"/><path d="M12 13.5c-3.5 0-5-2-5-5 3.5 0 5 2 5 5z"/><path d="M12 11.5c3.5 0 5-2 5-5-3.5 0-5 2-5 5z"/>',
+  power: '<path d="M13 3.5L6 13.5h5.5l-1 7 7-10H12z"/>',
+  crew: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.3"/><path d="M15.5 14.6c2.3-.2 4.2 1.2 5 4"/>',
+  parts: '<rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/><rect x="8.5" y="4" width="7" height="7"/>',
+  chevronUp: '<path d="M6 15l6-6 6 6"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

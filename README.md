@@ -29,7 +29,14 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   bemannten Flügen (autoritäre Nationen dürfen ohne, mit höherem Risiko); 15 Landestellen auf
   Mond, Mars und Venus mit eigenen Eigenschaften; 14 Meilensteine mit Prestige und dauerhafter
   Haushaltserhöhung; drei andere Nationen im Wettlauf
-- Als Nächstes: **M5 – Außenposten-Bau**
+- **M5 – Außenposten-Bau** ✅ Mission „Außenposten gründen“ an einer selbst gewählten Landestelle,
+  3D-Lokalansicht mit Bauraster: Kernmodul, Gänge (L-förmig ziehen) und 10 Modultypen (Wohnquartier,
+  Lebenserhaltung, Solarfeld, Gewächshaus, Labor, Lager, Bergbau, Werkstatt, Luftschleuse, Landeplatz);
+  nur mit dem Kern verbundene Module bekommen Luft und Strom; Bilanz für Strom, Atemluft, Wasser,
+  Nahrung und Bauteile; Crew baut, Moral sinkt bei Mangel bis zur Evakuierung; Versorgungsflüge mit
+  frei zusammengestellter Fracht und Crew; Rover fahren sichtbar über die Oberfläche und finden
+  Eis- und Metall-Lagerstätten, die den Bergbau ergiebiger machen
+- Als Nächstes: **M6 – Ressourcen & Logistik**
 
 ## Entwicklung
 

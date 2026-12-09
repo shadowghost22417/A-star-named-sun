@@ -1,5 +1,5 @@
 import { createInitialState, STATE_VERSION, type GameState } from './state';
-import { planRivals } from '../sim/milestones';
+import { completeRivalSchedules, planRivals } from '../sim/milestones';
 
 const SAVE_KEY = 'a-star-named-sun:save';
 
@@ -28,6 +28,10 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     // v3 kannte noch keine Missionen: Felder kommen aus den Standardwerten, Konkurrenz wird neu geplant.
     data = { ...data, version: 4 };
   }
+  if (data.version === 4) {
+    // v4 kannte noch keine Außenposten
+    data = { ...data, version: 5 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 
@@ -49,6 +53,7 @@ export function deserialize(json: string): GameState | null {
     // Neue Starttechnologien auch in alten Spielständen kennen
     for (const t of base.tech.researched) if (!state.tech.researched.includes(t)) state.tech.researched.push(t);
     if (state.nationId && state.rivals.length === 0) planRivals(state);
+    else if (state.nationId) completeRivalSchedules(state);
     return state;
   } catch {
     return null;

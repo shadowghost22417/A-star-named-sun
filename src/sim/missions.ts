@@ -8,9 +8,14 @@ import { TECHS, type TechDef, type Unlock } from '../data/techs';
 import { random } from './random';
 import { isResearched } from './research';
 import { MOON_TRANSFER_DAYS, nextWindow, transferDays } from './transfer';
+import {
+  cargoCost, cargoMass, MODULE_BY_ID, SUPPLY_BY_ID, SUPPLY_CAPACITY, SUPPLY_SEATS, type ModuleId, type SupplyId,
+} from '../data/modules';
+import { createOutpost, deliverCargo, getOutpost, landingPadReady } from './outpost';
 
 export type MissionBlockerKind =
-  | 'tech' | 'pad' | 'tracking' | 'astronauts' | 'assembly' | 'survey' | 'site' | 'funds' | 'noNation';
+  | 'tech' | 'pad' | 'tracking' | 'astronauts' | 'assembly' | 'survey' | 'site' | 'funds' | 'noNation'
+  | 'outpost' | 'exists' | 'cargo';
 
 export interface MissionBlocker {
   kind: MissionBlockerKind;
@@ -36,6 +41,26 @@ export interface MissionPlan {
   blockers: MissionBlocker[];
   /** Bemannter Flug zu einem unerkundeten Ziel – nur dank autoritärer Führung erlaubt */
   skipsSurvey: boolean;
+  /** Versorgungsflug: Nutzlast und Ladung in Tonnen */
+  capacity: number;
+  mass: number;
+  crew: number;
+}
+
+/** Nutzlast eines Versorgungsflugs (t) */
+export function supplyCapacity(state: GameState): number {
+  return SUPPLY_CAPACITY[Math.max(0, state.facilities.launchpad.level - 1)] ?? 0;
+}
+
+export function cargoTotals(cargo: Record<string, number>): { mass: number; cost: number } {
+  let mass = 0;
+  let cost = 0;
+  for (const [id, n] of Object.entries(cargo)) {
+    if (!n) continue;
+    mass += cargoMass(id as ModuleId) * n;
+    cost += cargoCost(id as ModuleId) * n;
+  }
+  return { mass, cost };
 }
 
 export type MissionEventKind = 'launched' | 'arrived' | 'failed' | 'completed' | 'returned';
@@ -101,6 +126,9 @@ export function successFactors(
   if (exp) f.push({ label: 'Erfahrung', value: exp });
   if (OUTER_TARGETS.has(target)) f.push({ label: 'Weite Reise', value: -0.1 });
   if (def.profile === 'lander' && target === 'venus') f.push({ label: 'Hitze & Druck der Venus', value: -0.15 });
+  if (def.profile === 'supply' && state.outposts.some((o) => o.body === target && landingPadReady(o))) {
+    f.push({ label: 'Landeplatz', value: 0.08 });
+  }
   if (needsSite(def)) {
     const survey = surveyOf(state, target);
     if (survey < 1) f.push({ label: 'Unerkundetes Gelände', value: -0.3 * (1 - survey) });
@@ -124,8 +152,14 @@ function nextLaunchSlot(state: GameState, jd: number): number {
 }
 
 /** Vorschau einer Mission inklusive aller Gründe, warum sie (noch) nicht möglich ist. */
-export function planMission(state: GameState, type: MissionTypeId, target: string, siteId?: string | null): MissionPlan {
+export function planMission(
+  state: GameState, type: MissionTypeId, target: string, siteId?: string | null,
+  cargo: Record<string, number> = {}, crew = 0,
+): MissionPlan {
   const def = getMissionType(type);
+  const outpost = getOutpost(state, target);
+  // Versorgungsflüge landen am Außenposten
+  if (def.profile === 'supply') siteId = outpost?.site ?? null;
   const site = siteId ? getSite(siteId) : null;
   const blockers: MissionBlocker[] = [];
   let skipsSurvey = false;
@@ -152,6 +186,27 @@ export function planMission(state: GameState, type: MissionTypeId, target: strin
   if (needsSite(def) && !site) {
     blockers.push({ kind: 'site', text: 'Landestelle wählen' });
   }
+  if (def.profile === 'outpost' && outpost) {
+    blockers.push({ kind: 'exists', text: `Auf ${getBody(target).name} gibt es bereits einen Außenposten` });
+  }
+  const capacity = def.profile === 'supply' ? supplyCapacity(state) : 0;
+  const totals = cargoTotals(cargo);
+  if (def.profile === 'supply') {
+    if (!outpost) blockers.push({ kind: 'outpost', text: `Auf ${getBody(target).name} gibt es noch keinen Außenposten` });
+    if (totals.mass > capacity + 1e-9) blockers.push({ kind: 'cargo', text: `Zu schwer: ${totals.mass} t von ${capacity} t` });
+    if (totals.mass === 0 && crew === 0) blockers.push({ kind: 'cargo', text: 'Fracht oder Crew auswählen' });
+    if (crew > SUPPLY_SEATS) blockers.push({ kind: 'cargo', text: `Höchstens ${SUPPLY_SEATS} Crewmitglieder pro Flug` });
+    if (crew > 0 && level(state, 'astronauts') < 2) {
+      blockers.push({ kind: 'astronauts', text: `Crewflüge benötigen ${getFacility('astronauts').name} Stufe 2` });
+    }
+    for (const id of Object.keys(cargo)) {
+      if (!cargo[id]) continue;
+      const req = (MODULE_BY_ID.get(id as ModuleId) ?? SUPPLY_BY_ID.get(id as SupplyId))?.requires;
+      if (req && !isResearched(state, unlockTech(req).id)) {
+        blockers.push({ kind: 'tech', text: `${id === 'rover' ? 'Rover' : MODULE_BY_ID.get(id as ModuleId)!.name} benötigt ${unlockTech(req).name}` });
+      }
+    }
+  }
   if (def.crewed && target !== 'earth' && surveyOf(state, target) < SURVEY_REQUIRED) {
     const authoritarian = state.nationId ? !!getNation(state.nationId).authoritarian : false;
     if (authoritarian) skipsSurvey = true;
@@ -161,7 +216,7 @@ export function planMission(state: GameState, type: MissionTypeId, target: strin
     });
   }
 
-  const cost = state.nationId ? missionCost(state, def, target) : def.cost;
+  const cost = (state.nationId ? missionCost(state, def, target) : def.cost) + totals.cost;
   if (state.nationId && state.funds < cost) blockers.push({ kind: 'funds', text: 'Nicht genug Geld' });
 
   const prepDays = Math.round(def.prepDays * PREP_FACTOR[Math.max(0, level(state, 'assembly') - 1)]);
@@ -178,13 +233,16 @@ export function planMission(state: GameState, type: MissionTypeId, target: strin
   return {
     def, target, site, cost, prepDays, readyJd, launchJd, arriveJd, endJd, returnJd, travelDays,
     usesWindow: windowJd !== readyJd || travelDays > MOON_TRANSFER_DAYS,
-    chance, factors, blockers, skipsSurvey,
+    chance, factors, blockers, skipsSurvey, capacity, mass: totals.mass, crew,
   };
 }
 
 /** Mission in Auftrag geben. Kosten werden sofort abgebucht. */
-export function orderMission(state: GameState, type: MissionTypeId, target: string, siteId?: string | null): MissionState | null {
-  const plan = planMission(state, type, target, siteId);
+export function orderMission(
+  state: GameState, type: MissionTypeId, target: string, siteId?: string | null,
+  cargo: Record<string, number> = {}, crew = 0,
+): MissionState | null {
+  const plan = planMission(state, type, target, siteId, cargo, crew);
   if (plan.blockers.length) return null;
   const no = (state.missionStats[`${type}:n`] ?? 0) + 1;
   state.missionStats[`${type}:n`] = no;
@@ -203,6 +261,11 @@ export function orderMission(state: GameState, type: MissionTypeId, target: stri
     returnJd: plan.returnJd,
     chance: plan.chance,
   };
+  if (plan.def.profile === 'supply') {
+    m.cargo = Object.fromEntries(Object.entries(cargo).filter(([, n]) => n > 0));
+    m.crew = crew;
+  }
+  if (plan.def.profile === 'outpost') m.crew = 2;
   state.funds -= plan.cost;
   state.missions.push(m);
   return m;
@@ -226,14 +289,19 @@ function succeed(state: GameState, m: MissionState): void {
   m.surveyBase = cur;
   if (def.survey && def.profile !== 'orbiter') state.surveyed[m.target] = Math.min(1, cur + def.survey);
   // Wissenschaftlicher Wert der Landestelle zählt extra
-  if (m.site) state.research += Math.round(def.reward.research * getSite(m.site).props.science);
+  if (m.site && def.profile !== 'supply') state.research += Math.round(def.reward.research * getSite(m.site).props.science);
+  if (def.profile === 'outpost' && m.site && !getOutpost(state, m.target)) createOutpost(state, m.target, m.site, m.crew ?? 2);
+  if (def.profile === 'supply') {
+    const o = getOutpost(state, m.target);
+    if (o) deliverCargo(state, o, m.cargo ?? {}, m.crew ?? 0);
+  }
 }
 
 function fail(state: GameState, m: MissionState, where: 'launch' | 'arrival'): boolean {
   const def = getMissionType(m.type);
   m.phase = 'failed';
   let crewLost = false;
-  if (def.crewed) {
+  if (def.crewed || (m.crew ?? 0) > 0) {
     crewLost = random(state) < 0.5;
     state.prestige -= crewLost ? 25 : 6;
     m.result = crewLost ? 'Crew verloren' : 'Abgebrochen, Crew gerettet';

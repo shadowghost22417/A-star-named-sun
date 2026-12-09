@@ -7,7 +7,7 @@ import type { Unlock } from './techs';
 
 export type MissionTypeId =
   | 'satellite' | 'lunar_probe' | 'crewed_orbit' | 'planetary_probe'
-  | 'docking' | 'lander' | 'moon_landing' | 'station';
+  | 'docking' | 'lander' | 'moon_landing' | 'station' | 'outpost' | 'supply';
 
 /**
  * earthOrbit – bleibt im Erdorbit
@@ -15,8 +15,10 @@ export type MissionTypeId =
  * flyby      – fliegt am Ziel vorbei
  * lander     – landet unbemannt an einer gewählten Stelle
  * crewedLanding – Menschen landen, bleiben kurz und kehren zurück
+ * outpost    – Kernmodul und Crew landen und bleiben: ein Außenposten entsteht
+ * supply     – Versorgungsflug zu einem bestehenden Außenposten
  */
-export type MissionProfile = 'earthOrbit' | 'orbiter' | 'flyby' | 'lander' | 'crewedLanding';
+export type MissionProfile = 'earthOrbit' | 'orbiter' | 'flyby' | 'lander' | 'crewedLanding' | 'outpost' | 'supply';
 
 export interface MissionTypeDef {
   id: MissionTypeId;
@@ -104,6 +106,20 @@ export const MISSION_TYPES: MissionTypeDef[] = [
     cost: 280, prepDays: 420, pad: 3, tracking: 1, astronauts: 2, reliability: 0.86, operatingDays: 730,
     reward: { prestige: 25, research: 50 }, monthlyResearch: 8,
   },
+  {
+    id: 'outpost', name: 'Außenposten gründen', short: 'Basis', unlock: 'outpost:modules',
+    description: 'Ein Kernmodul landet mit zwei Crewmitgliedern an der gewählten Stelle – der Grundstein einer Basis.',
+    profile: 'outpost', crewed: true, targets: ['moon'],
+    cost: 420, prepDays: 540, pad: 3, tracking: 2, astronauts: 2, reliability: 0.84, operatingDays: 0,
+    reward: { prestige: 40, research: 60 },
+  },
+  {
+    id: 'supply', name: 'Versorgungsflug', short: 'Fracht', unlock: 'outpost:modules',
+    description: 'Bringt Module, Vorräte, Bauteile, Rover und Crew zu einem Außenposten.',
+    profile: 'supply', crewed: false, targets: ['moon'],
+    cost: 45, prepDays: 180, pad: 2, tracking: 2, reliability: 0.86, operatingDays: 1,
+    reward: { prestige: 2, research: 0 },
+  },
 ];
 
 export const MISSION_BY_ID: ReadonlyMap<MissionTypeId, MissionTypeDef> = new Map(MISSION_TYPES.map((m) => [m.id, m]));
@@ -117,6 +133,12 @@ export function getMissionType(id: MissionTypeId): MissionTypeDef {
 /** Äußere Planeten: teurer, unzuverlässiger, brauchen die große Bodenstation. */
 export const OUTER_TARGETS = new Set(['jupiter', 'saturn']);
 
+/** Der Spieler wählt die Landestelle selbst */
 export function needsSite(def: MissionTypeDef): boolean {
-  return def.profile === 'lander' || def.profile === 'crewedLanding';
+  return def.profile === 'lander' || def.profile === 'crewedLanding' || def.profile === 'outpost';
+}
+
+/** Fahrzeug steht nach der Ankunft auf der Oberfläche */
+export function landsOnSurface(def: MissionTypeDef): boolean {
+  return needsSite(def) || def.profile === 'supply';
 }

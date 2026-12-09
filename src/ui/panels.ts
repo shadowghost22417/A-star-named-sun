@@ -1,4 +1,5 @@
 import type { Game } from '../core/game';
+import type { MapBridge } from './bridge';
 import { BODIES, getBody, moonsOf, type BodyDef } from '../data/bodies';
 import { FACILITIES, MAX_FACILITY_LEVEL } from '../data/facilities';
 import { getNation, launchCostFactor } from '../data/nations';
@@ -68,7 +69,7 @@ export class InfoPanel implements Panel {
   readonly root = el('aside', 'info panel');
   private live: { id: string; sun: HTMLElement; earth: HTMLElement | null } | null = null;
 
-  constructor(private game: Game) {}
+  constructor(private game: Game, private map?: MapBridge) {}
 
   render(): void {
     const id = this.game.state.selectedBody;
@@ -113,6 +114,13 @@ export class InfoPanel implements Panel {
       const site = el('p', 'site');
       site.append(el('span', 'muted', 'Raumfahrtzentrum'), el('span', undefined, n.site.name));
       this.root.append(site);
+    }
+
+    const outpost = this.game.state.outposts.find((o) => o.body === id);
+    if (outpost && this.map) {
+      const b2 = button('', 'primary wide op-open', () => this.map!.openOutpost(outpost.id));
+      b2.append(icon('outpost'), el('span', undefined, `${outpost.name} öffnen`));
+      this.root.append(b2);
     }
 
     const moons = moonsOf(id);
