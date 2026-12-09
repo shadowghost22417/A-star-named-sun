@@ -210,6 +210,9 @@ export function planMission(
     if (totals.mass === 0 && crew === 0) blockers.push({ kind: 'cargo', text: 'Fracht oder Crew auswählen' });
     const seats = supplySeats(state);
     if (crew > seats) blockers.push({ kind: 'cargo', text: `Höchstens ${seats} Personen pro Flug` });
+    if (Object.entries(cargo).some(([id, n]) => n && MODULE_BY_ID.get(id as ModuleId)?.city)) {
+      blockers.push({ kind: 'cargo', text: 'Stadtgebäude werden vor Ort gebaut' });
+    }
     if (crew > 0 && level(state, 'astronauts') < 2) {
       blockers.push({ kind: 'astronauts', text: `Crewflüge benötigen ${getFacility('astronauts').name} Stufe 2` });
     }

@@ -69,6 +69,20 @@ const PATHS = {
   route: '<circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="6" r="2"/><path d="M7.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5"/>',
   chevronUp: '<path d="M6 15l6-6 6 6"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  // Stadt
+  city: '<path d="M3.5 20.5h17"/><path d="M5 20.5V11h5v9.5"/><path d="M10 20.5V5h5.5v15.5"/><path d="M15.5 20.5V9H19v11.5"/><path d="M12 8h1.5M12 11h1.5M12 14h1.5"/>',
+  road: '<path d="M7 3.5L4 20.5"/><path d="M17 3.5l3 17"/><path d="M12 4v3M12 10.5v3M12 17v3"/>',
+  admin: '<path d="M3.5 9.5L12 4l8.5 5.5"/><path d="M4.5 20.5h15"/><path d="M6.5 10v8M10 10v8M14 10v8M17.5 10v8"/><path d="M4.5 9.5h15"/>',
+  dome: '<path d="M3 19.5a9 9 0 0 1 18 0z"/><path d="M12 10.5v9"/><path d="M7 12.5c1.4 1.8 2 4.2 2 7M17 12.5c-1.4 1.8-2 4.2-2 7"/>',
+  clinic: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/>',
+  school: '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.5c3 2.2 8 2.2 11 0v-4.5"/><path d="M21.5 9.5v5"/>',
+  park: '<circle cx="12" cy="9" r="5"/><path d="M12 14v6.5"/><path d="M5 20.5h14"/><path d="M12 16.5l-2.5-2"/>',
+  spaceport: '<path d="M12 3c2 2 3 4.5 3 8v4H9v-4c0-3.5 1-6 3-8z"/><path d="M9 13l-2.5 2.5V18L9 16.5M15 13l2.5 2.5V18L15 16.5"/><path d="M3.5 20.5h17"/>',
+  residential: '<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5v10h12v-10"/><path d="M10 19.5v-5h4v5"/>',
+  industry: '<path d="M3.5 20V10l5 3v-3l5 3v-3l5 3V4.5h2V20z"/><path d="M3.5 20h17"/>',
+  commerce: '<path d="M4 9l1.5-4.5h13L20 9"/><path d="M4 9c0 1.5 1.3 2.5 2.7 2.5S9.3 10.5 9.3 9c0 1.5 1.3 2.5 2.7 2.5s2.7-1 2.7-2.5c0 1.5 1.2 2.5 2.6 2.5S20 10.5 20 9"/><path d="M5.5 11.5v8.5h13v-8.5"/><path d="M10 20v-4.5h4V20"/>',
+  zoneResearch: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/><path d="M8 10.5h5M10.5 8v5"/>',
+  unzone: '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

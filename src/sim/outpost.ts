@@ -1,5 +1,5 @@
 import type { DepositState, GameState, OutpostState, RoverState, TileState } from '../core/state';
-import { getZone, MODULE_JOBS, CITY_STAFF } from '../data/zones';
+import { getZone, MODULE_JOBS, CITY_NEEDS, CITY_STAFF } from '../data/zones';
 import {
   CORRIDOR_DAYS, CORRIDOR_PARTS, getModule, GRID_SIZE, PARTS_PACK, recipe, SUPPLY_PACK, type CargoId, type ModuleId,
 } from '../data/modules';
@@ -276,9 +276,11 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   const efficiency = powerUse > 0 ? Math.min(1, powerProd / powerUse) : 1;
   const hasWorkshop = active.some((t) => t.kind === 'workshop');
 
-  let air = -o.crew;
-  let water = -o.crew;
-  let food = -o.crew;
+  // In einer Stadt recyceln die Kuppeln: Einwohner über der Stammbesatzung brauchen nur ein Viertel
+  const eaters = o.city ? Math.min(o.crew, CITY_STAFF) + Math.max(0, o.crew - CITY_STAFF) * CITY_NEEDS : o.crew;
+  let air = -eaters;
+  let water = -eaters;
+  let food = -eaters;
   let parts = 0;
   let fuel = 0;
   let regolith = 0;
@@ -551,7 +553,7 @@ export function factoryReady(o: OutpostState): boolean {
 export type ProduceBlocker = 'factory' | 'parts' | 'regolith' | 'core';
 
 export function canProduce(o: OutpostState, id: ModuleId): ProduceBlocker | null {
-  if (id === 'core') return 'core';
+  if (id === 'core' || getModule(id).city) return 'core';
   if (!factoryReady(o)) return 'factory';
   const r = recipe(id);
   if (o.stock.parts < r.parts) return 'parts';

@@ -38,6 +38,8 @@ export const LOT_PARTS = 2;
 export const MODULE_JOBS = 2;
 /** Gehälter zahlt der Staat nur für die Stammbesatzung */
 export const CITY_STAFF = 20;
+/** Verbrauch eines Einwohners unter der Kuppel im Vergleich zur Stammbesatzung */
+export const CITY_NEEDS = 0.25;
 /** Steuern pro Einwohner und pro Gewerbestufe (Mio. $ / Monat) */
 export const TAX_PER_RESIDENT = 0.08;
 export const TAX_PER_COMMERCE = 1;

@@ -211,6 +211,15 @@ describe('Zonen und Wachstum', () => {
     expect(o.city!.lots[0].level).toBe(2);
   });
 
+  it('Einwohner einer Stadt verbrauchen weniger als die Stammbesatzung', () => {
+    const g = newGame();
+    const o = district(g);
+    o.crew = 100;
+    const b = outpostBalance(o, g.state);
+    const eaters = 20 + 80 * 0.25;
+    expect(b.water).toBeCloseTo(outpostBalance({ ...o, crew: 0, city: undefined }, g.state).water - eaters);
+  });
+
   it('Mangel vertreibt Einwohner statt die Stadt zu evakuieren', () => {
     const g = newGame();
     const o = district(g);

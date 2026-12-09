@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { getBody } from '../data/bodies';
-import { GRID_SIZE, type ModuleId } from '../data/modules';
-import type { OutpostState, RoverState, TileState } from '../core/state';
+import { getModule, GRID_SIZE, type ModuleId } from '../data/modules';
+import type { CityState, OutpostState, RoverState, TileState, ZoneKind } from '../core/state';
+import { ZONES } from '../data/zones';
 import { connectedTiles, roverPosition, tileDays } from '../sim/outpost';
 import { mulberry32 } from '../sim/random';
 
@@ -41,6 +42,16 @@ export class OutpostView {
   private tilesGroup = new THREE.Group();
   private depositGroup = new THREE.Group();
   private ghostGroup = new THREE.Group();
+  private cityGroup = new THREE.Group();
+  private rangeRing: THREE.Mesh;
+  private citySig = '';
+  /** Geteilte Geometrien für die vielen Stadtgebäude */
+  private lotGeo = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
+    cap: new THREE.SphereGeometry(0.5, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+    cell: new THREE.PlaneGeometry(1, 1),
+  };
   private rocks: THREE.InstancedMesh | null = null;
   private rovers = new Map<number, RoverVisual>();
   private highlight: THREE.LineSegments;
@@ -61,7 +72,16 @@ export class OutpostView {
     build: new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 }),
     pad: new THREE.MeshStandardMaterial({ color: 0x6d7076, roughness: 0.95 }),
     rover: new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.6, metalness: 0.2 }),
+    road: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.95 }),
+    roadLine: new THREE.MeshBasicMaterial({ color: 0xbfc2c6 }),
+    domeGlass: new THREE.MeshStandardMaterial({
+      color: 0xdfe8ef, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide,
+    }),
+    domeFrame: new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.12 }),
+    green: new THREE.MeshStandardMaterial({ color: 0x6f8a6a, roughness: 1 }),
   };
+  /** Zonenfarben: Fläche und Gebäude */
+  private zoneMats = new Map<ZoneKind, { fill: THREE.MeshBasicMaterial; body: THREE.MeshStandardMaterial }>();
   private active = false;
 
   /** Tipp auf ein Rasterfeld */
@@ -87,7 +107,7 @@ export class OutpostView {
     this.controls.dampingFactor = 0.1;
     this.controls.screenSpacePanning = false;
     this.controls.minDistance = 6;
-    this.controls.maxDistance = 70;
+    this.controls.maxDistance = 95;
     this.controls.maxPolarAngle = 1.25;
     this.controls.minPolarAngle = 0.15;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
@@ -99,15 +119,15 @@ export class OutpostView {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = sc.bottom = -32;
-    sc.right = sc.top = 32;
+    sc.left = sc.bottom = -HALF - 8;
+    sc.right = sc.top = HALF + 8;
     sc.far = 120;
     sun.shadow.bias = -0.0008;
     this.scene.add(sun);
-    this.scene.fog = new THREE.Fog(0x050608, 60, 140);
+    this.scene.fog = new THREE.Fog(0x050608, 80, 190);
 
     this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
+      new THREE.PlaneGeometry(340, 340),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
     );
     this.ground.rotation.x = -Math.PI / 2;
@@ -135,7 +155,22 @@ export class OutpostView {
     );
     this.highlight.visible = false;
 
-    this.scene.add(this.tilesGroup, this.depositGroup, this.ghostGroup, this.highlight);
+    for (const z of ZONES) {
+      this.zoneMats.set(z.id, {
+        fill: new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.22, depthWrite: false }),
+        body: new THREE.MeshStandardMaterial({ color: new THREE.Color(z.color).lerp(new THREE.Color(0xd4d6da), 0.55), roughness: 0.75, metalness: 0.1 }),
+      });
+    }
+    // Wirkradius beim Platzieren von Kuppeln und Diensten
+    this.rangeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.97, 1, 64),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.rangeRing.rotation.x = -Math.PI / 2;
+    this.rangeRing.position.y = 0.05;
+    this.rangeRing.visible = false;
+
+    this.scene.add(this.tilesGroup, this.cityGroup, this.depositGroup, this.ghostGroup, this.highlight, this.rangeRing);
     this.setActive(false);
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -157,7 +192,7 @@ export class OutpostView {
   open(o: OutpostState): void {
     if (this.outpostId !== o.id) {
       this.outpostId = o.id;
-      this.signature = this.depositSig = '';
+      this.signature = this.depositSig = this.citySig = '';
       this.buildTerrain(o);
       for (const v of this.rovers.values()) this.scene.remove(v.group, v.line);
       this.rovers.clear();
@@ -203,8 +238,8 @@ export class OutpostView {
     const e = new THREE.Euler();
     let i = 0;
     while (i < n) {
-      const x = (rnd() - 0.5) * 150;
-      const z = (rnd() - 0.5) * 150;
+      const x = (rnd() - 0.5) * 210;
+      const z = (rnd() - 0.5) * 210;
       // Bauplatz bleibt frei
       if (Math.abs(x) < HALF + 1 && Math.abs(z) < HALF + 1) continue;
       const s = 0.4 + rnd() ** 3 * 4;
@@ -232,7 +267,74 @@ export class OutpostView {
       this.depositSig = dsig;
       this.rebuildDeposits(o);
     }
+    const csig = cityKey(o.city);
+    if (csig !== this.citySig) {
+      this.citySig = csig;
+      this.rebuildCity(o.city);
+    }
     this.syncRovers(o.rovers, jd);
+  }
+
+  /** Zonenflächen und gewachsene Gebäude */
+  private rebuildCity(city: CityState | undefined): void {
+    for (const c of [...this.cityGroup.children]) this.cityGroup.remove(c);
+    if (!city) return;
+    const G = this.lotGeo;
+    const lotAt = new Set(city.lots.map((l) => `${l.x},${l.y}`));
+    for (const [k, z] of Object.entries(city.zones)) {
+      if (lotAt.has(k)) continue;
+      const [x, y] = k.split(',').map(Number);
+      const q = new THREE.Mesh(G.cell, this.zoneMats.get(z)!.fill);
+      q.scale.set(0.92, 0.92, 1);
+      q.rotation.x = -Math.PI / 2;
+      q.position.set(wx(x), 0.025, wz(y));
+      this.cityGroup.add(q);
+    }
+    for (const l of city.lots) {
+      const g = new THREE.Group();
+      const body = this.zoneMats.get(l.zone)!.body;
+      const part = (geo: THREE.BufferGeometry, mat: THREE.Material, sx: number, sy: number, sz: number, x = 0, z = 0, y0 = 0) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.scale.set(sx, sy, sz);
+        m.position.set(x, y0 + (geo === G.cap ? 0 : sy / 2), z);
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+      };
+      // Spielraum je Gebäude, damit es nicht wie ein Block wirkt
+      const v = ((l.x * 73856093) ^ (l.y * 19349663)) >>> 0;
+      const jitter = (v % 7) / 30;
+      switch (l.zone) {
+        case 'residential': {
+          const h = 0.5 + l.level * 0.55 + jitter;
+          part(G.box, body, 0.7, h, 0.7);
+          part(G.box, this.mats.panel, 0.72, 0.05, 0.72, 0, 0, h * 0.5);
+          if (l.level >= 2) part(G.box, body, 0.35, h * 0.4, 0.35, 0.12, 0.12, h);
+          break;
+        }
+        case 'industry': {
+          const h = 0.35 + l.level * 0.18;
+          part(G.box, body, 0.88, h, 0.75);
+          part(G.cyl, this.mats.panel, 0.18, h + 0.5 + l.level * 0.2, 0.18, 0.28, -0.22);
+          if (l.level >= 2) part(G.cyl, this.mats.done, 0.32, 0.35, 0.32, -0.2, 0.15, h);
+          break;
+        }
+        case 'commerce': {
+          const h = 0.4 + l.level * 0.35 + jitter;
+          part(G.box, body, 0.8, h, 0.8);
+          part(G.box, this.mats.glass, 0.82, 0.18, 0.82, 0, 0, h * 0.35);
+          if (l.level >= 3) part(G.cyl, this.mats.done, 0.04, 0.6, 0.04, 0.25, 0.25, h);
+          break;
+        }
+        case 'research': {
+          const h = 0.35 + l.level * 0.25;
+          part(G.box, body, 0.8, h, 0.8);
+          part(G.cap, this.mats.glass, 0.5 + l.level * 0.08, 0.5 + l.level * 0.08, 0.5 + l.level * 0.08, 0, 0, h);
+          break;
+        }
+      }
+      g.position.set(wx(l.x), 0, wz(l.y));
+      this.cityGroup.add(g);
+    }
   }
 
   private rebuildTiles(o: OutpostState): void {
@@ -247,14 +349,14 @@ export class OutpostView {
     for (const t of o.tiles) for (let dx = 0; dx < t.w; dx++) for (let dy = 0; dy < t.h; dy++) occ.set(`${t.x + dx},${t.y + dy}`, t);
 
     for (const t of o.tiles) {
-      const g = t.kind === 'corridor' ? this.corridorMesh(t, occ) : this.moduleMesh(t.kind, t.w, t.h);
+      const g = t.kind === 'corridor' ? this.corridorMesh(t, occ) : t.kind === 'road' ? this.roadMesh(t, occ) : this.moduleMesh(t.kind, t.w, t.h);
       const lit = t.done && connected.has(t.id);
       g.traverse((x) => {
         if (!(x instanceof THREE.Mesh)) return;
-        x.castShadow = true;
-        x.receiveShadow = true;
+        x.castShadow = !x.userData.noShadow;
+        x.receiveShadow = !x.userData.noShadow;
         if (!t.done) x.material = this.mats.build;
-        else if (!lit && x.material !== this.mats.panel && x.material !== this.mats.pad) x.material = this.mats.dark;
+        else if (!lit && x.material !== this.mats.panel && x.material !== this.mats.pad && !x.userData.keep) x.material = this.mats.dark;
       });
       if (!t.done) {
         const k = Math.max(0.12, t.progress / tileDays(t));
@@ -271,6 +373,23 @@ export class OutpostView {
     }
   }
 
+  /** Straße: flache Fahrbahn mit Mittellinie zu den Nachbarstraßen. */
+  private roadMesh(t: TileState, occ: Map<string, TileState>): THREE.Group {
+    const g = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 1), this.mats.road);
+    slab.position.y = 0.03;
+    slab.userData.keep = true;
+    g.add(slab);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (occ.get(`${t.x + dx},${t.y + dy}`)?.kind !== 'road') continue;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.3 : 0.05, 0.01, dy ? 0.3 : 0.05), this.mats.roadLine);
+      line.position.set(dx * 0.3, 0.065, dy * 0.3);
+      line.userData.keep = true;
+      g.add(line);
+    }
+    return g;
+  }
+
   /** Gangstück: Mittelstück plus Arme zu allen Nachbarn. */
   private corridorMesh(t: TileState, occ: Map<string, TileState>): THREE.Group {
     const g = new THREE.Group();
@@ -282,7 +401,7 @@ export class OutpostView {
     const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const [dx, dy] of dirs) {
       const n = occ.get(`${t.x + dx},${t.y + dy}`);
-      if (!n || n.kind === 'solar' || n.kind === 'landing_pad') continue;
+      if (!n || n.kind === 'solar' || n.kind === 'landing_pad' || n.kind === 'road' || n.kind === 'spaceport') continue;
       const arm = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.5 : w, h * 0.92, dy ? 0.5 : w), this.mats.done);
       arm.position.set(dx * 0.25, h * 0.46, dy * 0.25);
       g.add(arm);
@@ -395,6 +514,60 @@ export class OutpostView {
         add(new THREE.BoxGeometry(alongX ? 0.9 : w - 0.1, 0.45, alongX ? h - 0.1 : 0.9), M.panel, alongX ? -long / 2 + 0.6 : 0, 0.65, alongX ? 0 : -long / 2 + 0.6);
         add(new THREE.CylinderGeometry(0.15, 0.2, 0.9, 8), M.done, alongX ? long / 2 - 0.6 : 0.4, 1.25, alongX ? 0.4 : long / 2 - 0.6);
         for (const s of [-0.3, 0.3]) add(new THREE.BoxGeometry(alongX ? 0.05 : w - 0.26, 0.6, alongX ? h - 0.26 : 0.05), M.panel, alongX ? s : 0, 0.43, alongX ? 0 : s);
+        break;
+      }
+      case 'admin': {
+        add(new THREE.BoxGeometry(w - 0.4, 0.9, h - 0.4), M.core, 0, 0.45);
+        add(new THREE.BoxGeometry(w - 0.2, 0.08, h - 0.2), M.panel, 0, 0.94);
+        add(new THREE.CylinderGeometry(0.55, 0.55, 0.5, 12), M.done, 0, 1.23);
+        add(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, 0, 1.48);
+        add(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 4), M.panel, 0.9, 1.6, -0.9);
+        break;
+      }
+      case 'dome': {
+        // Kuppelzentrum mit Druckhülle über dem ganzen Viertel
+        add(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 12), M.done, 0, 0.25);
+        add(new THREE.CylinderGeometry(0.18, 0.18, 2.2, 8), M.panel, 0, 1.35);
+        const r = getModule('dome').radius!;
+        const shell = add(new THREE.SphereGeometry(r, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.domeGlass);
+        shell.scale.y = 0.42;
+        shell.userData.keep = true;
+        shell.userData.noShadow = true;
+        const frame = add(new THREE.SphereGeometry(r, 18, 5, 0, Math.PI * 2, 0, Math.PI / 2), M.domeFrame);
+        frame.scale.y = 0.42;
+        frame.userData.keep = true;
+        frame.userData.noShadow = true;
+        break;
+      }
+      case 'clinic': {
+        add(new THREE.BoxGeometry(w - 0.3, 0.7, h - 0.3), M.core, 0, 0.35);
+        add(new THREE.BoxGeometry(0.7, 0.04, 0.2), M.panel, 0, 0.72);
+        add(new THREE.BoxGeometry(0.2, 0.04, 0.7), M.panel, 0, 0.72);
+        break;
+      }
+      case 'school': {
+        add(new THREE.BoxGeometry(w - 0.3, 0.6, h - 0.3), M.done, 0, 0.3);
+        const roof = add(new THREE.CylinderGeometry(0.01, (w - 0.3) * 0.72, 0.45, 4, 1), M.panel, 0, 0.82);
+        roof.rotation.y = Math.PI / 4;
+        add(new THREE.BoxGeometry(0.5, 0.06, 0.06), M.panel, 0, 0.4, h / 2 - 0.14);
+        break;
+      }
+      case 'park': {
+        add(new THREE.BoxGeometry(w - 0.2, 0.08, h - 0.2), M.green, 0, 0.04);
+        for (const [ox, oz, k] of [[-0.45, -0.4, 1], [0.4, -0.2, 0.8], [-0.1, 0.45, 1.1]]) {
+          add(new THREE.CylinderGeometry(0.04, 0.05, 0.4 * k, 5), M.panel, ox, 0.28 * k, oz);
+          add(new THREE.IcosahedronGeometry(0.28 * k, 0), M.green, ox, 0.55 * k, oz);
+        }
+        break;
+      }
+      case 'spaceport': {
+        add(new THREE.BoxGeometry(w - 0.1, 0.1, h - 0.1), M.pad, 0, 0.05);
+        const ring = add(new THREE.TorusGeometry(1.3, 0.04, 4, 32), M.done, 0, 0.11);
+        ring.rotation.x = Math.PI / 2;
+        // Startturm und Kran
+        add(new THREE.BoxGeometry(0.35, 2.6, 0.35), M.panel, w / 2 - 0.45, 1.3, -h / 2 + 0.45);
+        add(new THREE.BoxGeometry(1.3, 0.1, 0.1), M.panel, w / 2 - 1, 2.5, -h / 2 + 0.45);
+        add(new THREE.BoxGeometry(0.9, 0.5, 0.6), M.done, -w / 2 + 0.7, 0.25, h / 2 - 0.55);
         break;
       }
       case 'landing_pad': {
@@ -520,6 +693,14 @@ export class OutpostView {
     }
   }
 
+  /** Wirkradius um ein Rechteck zeigen (Kuppel, Dienste). */
+  setRange(rect: { x: number; y: number; w: number; h: number; r: number } | null): void {
+    this.rangeRing.visible = !!rect;
+    if (!rect) return;
+    this.rangeRing.scale.set(rect.r, rect.r, 1);
+    this.rangeRing.position.set(wx(rect.x) + (rect.w - 1) / 2, 0.05, wz(rect.y) + (rect.h - 1) / 2);
+  }
+
   /** Ausgewähltes Teil umranden. */
   setHighlight(rect: { x: number; y: number; w: number; h: number } | null): void {
     this.highlight.visible = !!rect;
@@ -613,6 +794,19 @@ export class OutpostView {
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
   }
+}
+
+/** Billige Signatur der Stadt: Zonen und Gebäude */
+function cityKey(city: CityState | undefined): string {
+  if (!city) return '';
+  let h = 0;
+  let n = 0;
+  for (const [k, z] of Object.entries(city.zones)) {
+    n++;
+    for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0;
+    h = (h * 7 + z.length * 131 + z.charCodeAt(0)) | 0;
+  }
+  return `${n}:${h}:${city.lots.map((l) => `${l.x},${l.y},${l.level}`).join(';')}`;
 }
 
 /** Prozedurales Regolith: Rauschen, Körnung und kleine Krater. */

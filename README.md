@@ -42,7 +42,12 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   (Wasser → Treibstoff), Fertigung vor Ort (Module aus Bauteilen und Regolith); wiederverwendbare
   Lander tanken am Außenposten, fliegen 30 % günstiger und bringen Helium-3 zum Verkauf zur Erde;
   Frachtrouten beauftragen Versorgungsflüge automatisch in festem Abstand; 4 neue Technologien bis 1986
-- Als Nächstes: **M7 – Stadt-Phase**
+- **M7 – Stadt-Phase** ✅ Technologien „Planetare Siedlungen“ und „Druckkuppeln“; ab 50 Bewohnern
+  und mit Kolonieverwaltung wird der Außenposten zur Hauptstadt (Meilenstein „Erste Stadt“). Größerer
+  Bauplatz (64×64), Straßen, gemalte Zonen (Wohnen, Industrie, Gewerbe, Forschung) mit Nachfrage;
+  Gebäude wachsen unter Kuppeln nahe Straßen von selbst und steigen mit Klinik, Schule und Park auf
+  bis Stufe 3. Raumhafen (+8 t Nutzlast), Siedlerflüge mit 12 Plätzen, Steuern, Abwanderung bei Mangel
+- Als Nächstes: **M8 – Bedürfnisse vertiefen**
 
 ## Entwicklung
 
