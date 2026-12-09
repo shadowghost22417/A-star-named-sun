@@ -4,14 +4,14 @@ import { getFacility, type FacilityId } from '../data/facilities';
 import { getMissionType, MISSION_TYPES, needsSite, OUTER_TARGETS, type MissionTypeDef, type MissionTypeId } from '../data/missions';
 import { getNation, launchCostFactor } from '../data/nations';
 import { getSite, type SiteDef } from '../data/sites';
-import { TECHS, type TechDef, type Unlock } from '../data/techs';
+import { TECHS, techForUnlock, type TechDef, type Unlock } from '../data/techs';
 import { random } from './random';
 import { isResearched } from './research';
 import { MOON_TRANSFER_DAYS, nextWindow, transferDays } from './transfer';
 import {
-  cargoCost, cargoMass, MODULE_BY_ID, SUPPLY_BY_ID, SUPPLY_CAPACITY, SUPPLY_SEATS, type ModuleId, type SupplyId,
+  cargoCost, cargoMass, MODULE_BY_ID, SUPPLY_BY_ID, SUPPLY_CAPACITY, SUPPLY_SEATS, SPACEPORT_CAPACITY, COLONIST_SEATS, type ModuleId, type SupplyId,
 } from '../data/modules';
-import { createOutpost, deliverCargo, getOutpost, landingPadReady } from './outpost';
+import { createOutpost, deliverCargo, getOutpost, landingPadReady, spaceportReady } from './outpost';
 import { HE3_PRICE, LANDER_FUEL, REUSE_DISCOUNT } from '../data/modules';
 
 export type MissionBlockerKind =
@@ -51,8 +51,15 @@ export interface MissionPlan {
 }
 
 /** Nutzlast eines Versorgungsflugs (t) */
-export function supplyCapacity(state: GameState): number {
-  return SUPPLY_CAPACITY[Math.max(0, state.facilities.launchpad.level - 1)] ?? 0;
+export function supplyCapacity(state: GameState, target?: string): number {
+  const base = SUPPLY_CAPACITY[Math.max(0, state.facilities.launchpad.level - 1)] ?? 0;
+  const o = target ? getOutpost(state, target) : undefined;
+  return base + (o && spaceportReady(o) ? SPACEPORT_CAPACITY : 0);
+}
+
+/** Sitze pro Versorgungsflug: mit Planetaren Siedlungen fliegen Siedler mit. */
+export function supplySeats(state: GameState): number {
+  return isResearched(state, techForUnlock('city:found').id) ? COLONIST_SEATS : SUPPLY_SEATS;
 }
 
 export function cargoTotals(cargo: Record<string, number>): { mass: number; cost: number } {
@@ -132,6 +139,9 @@ export function successFactors(
   if (def.profile === 'supply' && state.outposts.some((o) => o.body === target && landingPadReady(o))) {
     f.push({ label: 'Landeplatz', value: 0.08 });
   }
+  if (def.profile === 'supply' && state.outposts.some((o) => o.body === target && spaceportReady(o))) {
+    f.push({ label: 'Raumhafen', value: 0.05 });
+  }
   if (needsSite(def)) {
     const survey = surveyOf(state, target);
     if (survey < 1) f.push({ label: 'Unerkundetes Gelände', value: -0.3 * (1 - survey) });
@@ -192,13 +202,14 @@ export function planMission(
   if (def.profile === 'outpost' && outpost) {
     blockers.push({ kind: 'exists', text: `Auf ${getBody(target).name} gibt es bereits einen Außenposten` });
   }
-  const capacity = def.profile === 'supply' ? supplyCapacity(state) : 0;
+  const capacity = def.profile === 'supply' ? supplyCapacity(state, target) : 0;
   const totals = cargoTotals(cargo);
   if (def.profile === 'supply') {
     if (!outpost) blockers.push({ kind: 'outpost', text: `Auf ${getBody(target).name} gibt es noch keinen Außenposten` });
     if (totals.mass > capacity + 1e-9) blockers.push({ kind: 'cargo', text: `Zu schwer: ${totals.mass} t von ${capacity} t` });
     if (totals.mass === 0 && crew === 0) blockers.push({ kind: 'cargo', text: 'Fracht oder Crew auswählen' });
-    if (crew > SUPPLY_SEATS) blockers.push({ kind: 'cargo', text: `Höchstens ${SUPPLY_SEATS} Crewmitglieder pro Flug` });
+    const seats = supplySeats(state);
+    if (crew > seats) blockers.push({ kind: 'cargo', text: `Höchstens ${seats} Personen pro Flug` });
     if (crew > 0 && level(state, 'astronauts') < 2) {
       blockers.push({ kind: 'astronauts', text: `Crewflüge benötigen ${getFacility('astronauts').name} Stufe 2` });
     }

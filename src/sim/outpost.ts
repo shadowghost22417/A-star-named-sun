@@ -1,4 +1,5 @@
 import type { DepositState, GameState, OutpostState, RoverState, TileState } from '../core/state';
+import { getZone, MODULE_JOBS, CITY_STAFF } from '../data/zones';
 import {
   CORRIDOR_DAYS, CORRIDOR_PARTS, getModule, GRID_SIZE, PARTS_PACK, recipe, SUPPLY_PACK, type CargoId, type ModuleId,
 } from '../data/modules';
@@ -27,8 +28,18 @@ export function getOutpost(state: GameState, body: string): OutpostState | undef
   return state.outposts.find((o) => o.body === body);
 }
 
+/** Gänge und Straßen verbinden Module miteinander */
+export function isLink(kind: TileState['kind']): kind is 'corridor' | 'road' {
+  return kind === 'corridor' || kind === 'road';
+}
+
 export function tileDays(t: TileState): number {
-  return t.kind === 'corridor' ? CORRIDOR_DAYS : getModule(t.kind).buildDays;
+  return isLink(t.kind) ? CORRIDOR_DAYS : getModule(t.kind).buildDays;
+}
+
+/** Name eines Rasterteils für die Anzeige */
+export function tileName(t: TileState): string {
+  return t.kind === 'corridor' ? 'Gang' : t.kind === 'road' ? 'Straße' : getModule(t.kind).name;
 }
 
 /** Neuer Außenposten an einer Landestelle: Kernmodul in der Mitte, Startvorräte. */
@@ -80,6 +91,11 @@ export function occupancy(o: OutpostState): Map<string, TileState> {
   return m;
 }
 
+/** Felder mit gewachsenen Stadtgebäuden */
+export function lotCells(o: OutpostState): Set<string> {
+  return new Set((o.city?.lots ?? []).map((l) => key(l.x, l.y)));
+}
+
 export function tileAt(o: OutpostState, x: number, y: number): TileState | undefined {
   return occupancy(o).get(key(x, y));
 }
@@ -88,7 +104,7 @@ function inBounds(x: number, y: number, w = 1, h = 1): boolean {
   return x >= 0 && y >= 0 && x + w <= GRID_SIZE && y + h <= GRID_SIZE;
 }
 
-export type PlaceBlocker = 'bounds' | 'occupied' | 'inventory' | 'parts' | 'tech';
+export type PlaceBlocker = 'bounds' | 'occupied' | 'inventory' | 'parts' | 'regolith' | 'city' | 'tech';
 
 export function canPlaceModule(o: OutpostState, id: ModuleId, x: number, y: number, rotated = false): PlaceBlocker | null {
   const def = getModule(id);
@@ -96,19 +112,41 @@ export function canPlaceModule(o: OutpostState, id: ModuleId, x: number, y: numb
   const h = rotated ? def.w : def.h;
   if (!inBounds(x, y, w, h)) return 'bounds';
   const occ = occupancy(o);
-  for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) if (occ.has(key(x + dx, y + dy))) return 'occupied';
-  if ((o.inventory[id] ?? 0) < 1) return 'inventory';
+  const lots = lotCells(o);
+  for (let dx = 0; dx < w; dx++) {
+    for (let dy = 0; dy < h; dy++) {
+      const k = key(x + dx, y + dy);
+      if (occ.has(k) || lots.has(k)) return 'occupied';
+    }
+  }
+  if (def.city) {
+    if (!o.city) return 'city';
+    if (o.stock.parts < def.city.parts) return 'parts';
+    if (o.stock.regolith < def.city.regolith) return 'regolith';
+  } else if ((o.inventory[id] ?? 0) < 1) return 'inventory';
   return null;
+}
+
+/** Gemalte Zonen unter neuen Bauten verschwinden */
+function clearZones(o: OutpostState, x: number, y: number, w: number, h: number): void {
+  if (!o.city) return;
+  for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) delete o.city.zones[key(x + dx, y + dy)];
 }
 
 export function placeModule(o: OutpostState, id: ModuleId, x: number, y: number, rotated = false): TileState | null {
   if (canPlaceModule(o, id, x, y, rotated)) return null;
   const def = getModule(id);
-  o.inventory[id] = (o.inventory[id] ?? 0) - 1;
+  if (def.city) {
+    o.stock.parts -= def.city.parts;
+    o.stock.regolith -= def.city.regolith;
+  } else {
+    o.inventory[id] = (o.inventory[id] ?? 0) - 1;
+  }
   const t: TileState = {
     id: o.nextTileId++, kind: id, x, y, w: rotated ? def.h : def.w, h: rotated ? def.w : def.h, progress: 0, done: false,
   };
   o.tiles.push(t);
+  clearZones(o, t.x, t.y, t.w, t.h);
   return t;
 }
 
@@ -122,17 +160,20 @@ export function corridorPath(ax: number, ay: number, bx: number, by: number): [n
   return cells;
 }
 
-/** Gangfelder anlegen, belegte Felder werden übersprungen. Liefert die Anzahl neuer Felder. */
-export function placeCorridor(o: OutpostState, cells: [number, number][]): number {
+/** Gang- oder Straßenfelder anlegen, belegte Felder werden übersprungen. Liefert die Anzahl neuer Felder. */
+export function placeCorridor(o: OutpostState, cells: [number, number][], kind: 'corridor' | 'road' = 'corridor'): number {
+  if (kind === 'road' && !o.city) return 0;
   const occ = occupancy(o);
+  const lots = lotCells(o);
   let n = 0;
   for (const [x, y] of cells) {
-    if (!inBounds(x, y) || occ.has(key(x, y))) continue;
+    if (!inBounds(x, y) || occ.has(key(x, y)) || lots.has(key(x, y))) continue;
     if (o.stock.parts < CORRIDOR_PARTS) break;
     o.stock.parts -= CORRIDOR_PARTS;
-    const t: TileState = { id: o.nextTileId++, kind: 'corridor', x, y, w: 1, h: 1, progress: 0, done: false };
+    const t: TileState = { id: o.nextTileId++, kind, x, y, w: 1, h: 1, progress: 0, done: false };
     o.tiles.push(t);
     occ.set(key(x, y), t);
+    clearZones(o, x, y, 1, 1);
     n++;
   }
   return n;
@@ -143,8 +184,14 @@ export function removeTile(o: OutpostState, tileId: number): boolean {
   const t = o.tiles.find((x) => x.id === tileId);
   if (!t || t.kind === 'core') return false;
   o.tiles = o.tiles.filter((x) => x !== t);
-  if (t.kind === 'corridor') o.stock.parts += CORRIDOR_PARTS;
-  else o.inventory[t.kind] = (o.inventory[t.kind] ?? 0) + 1;
+  if (isLink(t.kind)) o.stock.parts += CORRIDOR_PARTS;
+  else {
+    const c = getModule(t.kind).city;
+    if (c) {
+      o.stock.parts += c.parts;
+      o.stock.regolith += c.regolith;
+    } else o.inventory[t.kind] = (o.inventory[t.kind] ?? 0) + 1;
+  }
   return true;
 }
 
@@ -167,7 +214,7 @@ export function connectedTiles(o: OutpostState): Set<number> {
         const n = occ.get(key(t.x + dx, t.y + dy));
         if (!n || !n.done || seen.has(n.id)) continue;
         // Module verbinden sich nur über Gänge oder den Kern, nicht direkt untereinander
-        if (t.kind !== 'corridor' && t.kind !== 'core' && n.kind !== 'corridor' && n.kind !== 'core') continue;
+        if (!isLink(t.kind) && t.kind !== 'core' && !isLink(n.kind) && n.kind !== 'core') continue;
         seen.add(n.id);
         queue.push(n);
       }
@@ -195,6 +242,8 @@ export interface OutpostBalance {
   /** Forschung pro Monat */
   research: number;
   crewCap: number;
+  /** Arbeitsplätze (Module und Stadtgebäude) */
+  jobs: number;
   storage: number;
   moraleTarget: number;
   connected: Set<number>;
@@ -215,13 +264,15 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   const connected = connectedTiles(o);
   let powerProd = 0;
   let powerUse = 0;
-  const active = o.tiles.filter((t) => t.done && connected.has(t.id) && t.kind !== 'corridor');
+  const active = o.tiles.filter((t) => t.done && connected.has(t.id) && !isLink(t.kind));
   for (const t of active) {
     const d = getModule(t.kind as ModuleId);
     const p = t.kind === 'solar' ? d.power * (0.3 + 1.4 * site.sun) : d.power;
     if (p > 0) powerProd += p;
     else powerUse -= p;
   }
+  const lots = o.city?.lots ?? [];
+  for (const l of lots) powerUse += getZone(l.zone).power * l.level;
   const efficiency = powerUse > 0 ? Math.min(1, powerProd / powerUse) : 1;
   const hasWorkshop = active.some((t) => t.kind === 'workshop');
 
@@ -261,6 +312,14 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
       if (he3Tech) he3 += site.sun * 0.03 * k;
     }
   }
+  let jobs = active.length * MODULE_JOBS;
+  for (const l of lots) {
+    const z = getZone(l.zone);
+    crewCap += z.housing * l.level;
+    jobs += z.jobs * l.level;
+    parts += (z.parts ?? 0) * l.level * efficiency;
+    research += (z.research ?? 0) * l.level * efficiency;
+  }
   if (o.crew === 0) {
     research = 0;
     factoryRate = 0;
@@ -274,10 +333,10 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   if (o.stock.food <= 0) moraleTarget -= 0.3;
   moraleTarget = Math.min(1, Math.max(0, moraleTarget));
 
-  const unconnected = o.tiles.filter((t) => t.done && t.kind !== 'corridor' && !connected.has(t.id));
+  const unconnected = o.tiles.filter((t) => t.done && !isLink(t.kind) && !connected.has(t.id));
   const buildRate = o.crew > 0 ? (o.crew / 2) * (hasWorkshop ? 1.5 : 1) : 0;
   return {
-    powerProd, powerUse, efficiency, air, water, food, parts, fuel, regolith, he3, factoryRate, research, crewCap, storage,
+    powerProd, powerUse, efficiency, air, water, food, parts, fuel, regolith, he3, factoryRate, research, crewCap, jobs, storage,
     moraleTarget, connected, unconnected, buildRate,
   };
 }
@@ -289,7 +348,7 @@ export function daysLeft(stock: number, perDay: number): number {
 
 // ------------------------------------------------------------------ Tagesablauf
 
-export type OutpostEventKind = 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit' | 'produced';
+export type OutpostEventKind = 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit' | 'produced' | 'city';
 
 export interface OutpostEvent {
   kind: OutpostEventKind;
@@ -348,14 +407,15 @@ function dayOutpost(state: GameState, o: OutpostState): OutpostEvent[] {
     work -= step;
     if (t.progress >= tileDays(t) - 1e-9) {
       t.done = true;
-      if (t.kind !== 'corridor') ev.push({ kind: 'built', outpost: o, text: `${o.name}: ${getModule(t.kind).name} fertig` });
+      if (!isLink(t.kind)) ev.push({ kind: 'built', outpost: o, text: `${o.name}: ${getModule(t.kind).name} fertig` });
     }
   }
 
   // Stimmung
   o.morale += (b.moraleTarget - o.morale) * 0.03;
   o.airlessDays = o.crew > 0 && o.stock.air <= 0 ? o.airlessDays + 1 : 0;
-  if (o.crew > 0 && (o.airlessDays >= 2 || o.morale < 0.12)) {
+  // Eine Stadt wird nicht evakuiert – dort ziehen Menschen fort (siehe city.ts)
+  if (!o.city && o.crew > 0 && (o.airlessDays >= 2 || o.morale < 0.12)) {
     const reason = o.airlessDays >= 2 ? 'keine Atemluft mehr' : 'die Stimmung ist am Boden';
     o.crew = 0;
     o.airlessDays = 0;
@@ -465,11 +525,19 @@ export function outpostResearch(state: GameState): number {
 
 /** Unterhalt pro Monat: Crew-Gehälter und Wartung. */
 export function outpostUpkeep(state: GameState): number {
-  return state.outposts.reduce((s, o) => s + o.crew * 1.2 + o.tiles.filter((t) => t.kind !== 'corridor').length * 0.2, 0);
+  // In einer Stadt zahlt der Staat nur die Stammbesatzung, die übrigen Einwohner verdienen selbst
+  return state.outposts.reduce((s, o) => {
+    const staff = o.city ? Math.min(o.crew, CITY_STAFF) : o.crew;
+    return s + staff * 1.2 + o.tiles.filter((t) => !isLink(t.kind)).length * 0.2;
+  }, 0);
 }
 
 export function landingPadReady(o: OutpostState): boolean {
   return o.tiles.some((t) => t.kind === 'landing_pad' && t.done);
+}
+
+export function spaceportReady(o: OutpostState): boolean {
+  return o.tiles.some((t) => t.kind === 'spaceport' && t.done);
 }
 
 // ------------------------------------------------------------------ Fertigung

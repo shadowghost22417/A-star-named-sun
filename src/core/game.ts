@@ -10,6 +10,8 @@ import { applyNation, completeConstruction, startUpgrade } from '../sim/spacecen
 import { applyResearch, dequeue, enqueue } from '../sim/research';
 import { cancelMission, orderMission, updateMissions, type MissionEvent } from '../sim/missions';
 import { awardMission, updateRivals, type MilestoneAward } from '../sim/milestones';
+import { foundCity, paintZone, removeLot, updateCities } from '../sim/city';
+import type { ZoneKind } from './state';
 import type { MissionTypeId } from '../data/missions';
 import type { ModuleId } from '../data/modules';
 import {
@@ -126,7 +128,7 @@ export class Game {
       changed = true;
       this.bus.emit('route', ev);
     }
-    for (const ev of updateOutposts(this.state)) {
+    for (const ev of [...updateOutposts(this.state), ...updateCities(this.state)]) {
       changed = true;
       this.bus.emit('outpost', ev);
     }
@@ -219,11 +221,36 @@ export class Game {
     return ok;
   }
 
-  buildCorridor(outpostId: number, ax: number, ay: number, bx: number, by: number): number {
+  buildCorridor(outpostId: number, ax: number, ay: number, bx: number, by: number, kind: 'corridor' | 'road' = 'corridor'): number {
     const o = this.outpost(outpostId);
-    const n = o ? placeCorridor(o, corridorPath(ax, ay, bx, by)) : 0;
+    const n = o ? placeCorridor(o, corridorPath(ax, ay, bx, by), kind) : 0;
     if (n) this.bus.emit('stateChanged', {});
     return n;
+  }
+
+  /** Außenposten zur Hauptstadt erheben. */
+  foundCity(outpostId: number): boolean {
+    const o = this.outpost(outpostId);
+    const awards = o ? foundCity(this.state, o) : null;
+    if (!awards || !o) return false;
+    this.bus.emit('outpost', { kind: 'city', outpost: o, text: `${o.name} ist jetzt eine Stadt` });
+    for (const a of awards) this.bus.emit('milestone', a);
+    this.bus.emit('stateChanged', {});
+    return true;
+  }
+
+  zone(outpostId: number, ax: number, ay: number, bx: number, by: number, zone: ZoneKind | null): number {
+    const o = this.outpost(outpostId);
+    const n = o ? paintZone(o, ax, ay, bx, by, zone) : 0;
+    if (n) this.bus.emit('stateChanged', {});
+    return n;
+  }
+
+  demolishLot(outpostId: number, x: number, y: number): boolean {
+    const o = this.outpost(outpostId);
+    const ok = !!o && removeLot(o, x, y);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
   }
 
   demolish(outpostId: number, tileId: number): boolean {

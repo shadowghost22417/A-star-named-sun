@@ -40,6 +40,16 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     }
     data = { ...data, version: 6 };
   }
+  if (data.version === 6) {
+    // v6: Raster 40×40 → 64×64, bestehende Bauten rücken in die Mitte
+    const d = 12;
+    for (const o of data.outposts ?? []) {
+      for (const t of o.tiles) { t.x += d; t.y += d; }
+      for (const p of o.deposits) { p.x += d; p.y += d; }
+      for (const r of o.rovers) { r.fromX += d; r.fromY += d; r.toX += d; r.toY += d; }
+    }
+    data = { ...data, version: 7 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 

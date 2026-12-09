@@ -8,7 +8,8 @@ import type { Unlock } from './techs';
 
 export type ModuleId =
   | 'core' | 'quarters' | 'lifesupport' | 'solar' | 'greenhouse' | 'lab'
-  | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad' | 'propellant' | 'factory';
+  | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad' | 'propellant' | 'factory'
+  | 'admin' | 'dome' | 'clinic' | 'school' | 'park' | 'spaceport';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -38,6 +39,12 @@ export interface ModuleDef {
   /** Steht im Freien (Solarfeld, Landeplatz) – braucht trotzdem eine Leitung über Gänge */
   outside?: boolean;
   requires?: Unlock;
+  /** Stadtgebäude: vor Ort aus Rohstoffen gebaut statt geliefert, nur in einer Stadt */
+  city?: { parts: number; regolith: number };
+  /** Wirkradius in Feldern (Kuppel, Dienste) */
+  radius?: number;
+  /** Dienst für die Stadtviertel */
+  service?: 'health' | 'education' | 'leisure';
 }
 
 export const MODULES: ModuleDef[] = [
@@ -92,6 +99,30 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'factory', name: 'Fertigung', description: 'Baut aus Bauteilen und Regolith neue Module – die Fracht von der Erde entfällt.',
     w: 3, h: 2, mass: 6, cost: 45, buildDays: 35, power: -4, requires: 'outpost:factory',
+  },
+  {
+    id: 'admin', name: 'Kolonieverwaltung', description: 'Rathaus, Gericht und Funkzentrale. Ohne sie wird aus dem Außenposten keine Stadt.',
+    w: 3, h: 3, mass: 8, cost: 60, buildDays: 40, power: -3, crew: 10, morale: 0.05, requires: 'city:found',
+  },
+  {
+    id: 'dome', name: 'Druckkuppel', description: 'Überspannt ein Stadtviertel. Nur unter einer Kuppel wachsen Gebäude in den Zonen.',
+    w: 3, h: 3, mass: 0, cost: 0, buildDays: 40, power: -2, radius: 9, requires: 'city:dome', city: { parts: 20, regolith: 60 },
+  },
+  {
+    id: 'clinic', name: 'Klinik', description: 'Medizinische Versorgung für die Viertel im Umkreis.',
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, radius: 10, service: 'health', city: { parts: 10, regolith: 20 },
+  },
+  {
+    id: 'school', name: 'Schule', description: 'Bildung für die Kinder der Stadt – und ein wenig Forschung.',
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 25, power: -2, research: 2, radius: 10, service: 'education', city: { parts: 10, regolith: 20 },
+  },
+  {
+    id: 'park', name: 'Park', description: 'Grün unter der Kuppel. Hebt die Stimmung im Umkreis.',
+    w: 2, h: 2, mass: 0, cost: 0, buildDays: 12, power: -1, morale: 0.02, radius: 7, service: 'leisure', city: { parts: 4, regolith: 12 },
+  },
+  {
+    id: 'spaceport', name: 'Raumhafen', description: 'Große Landefläche mit Kränen: Versorgungsflüge tragen mehr und landen sicherer.',
+    w: 4, h: 4, mass: 0, cost: 0, buildDays: 60, power: -3, outside: true, city: { parts: 40, regolith: 80 },
   },
 ];
 
@@ -151,7 +182,7 @@ export function cargoName(id: CargoId): string {
 }
 
 /** Größe des Bauplatzes in Feldern */
-export const GRID_SIZE = 40;
+export const GRID_SIZE = 64;
 /** Bauteile pro Gangfeld */
 export const CORRIDOR_PARTS = 1;
 export const CORRIDOR_DAYS = 2;
@@ -162,3 +193,7 @@ export const PARTS_PACK = 10;
 export const SUPPLY_CAPACITY = [0, 6, 16];
 /** Plätze für Crew pro Versorgungsflug */
 export const SUPPLY_SEATS = 4;
+/** Sitze mit der Technologie Planetare Siedlungen (Siedlerflüge) */
+export const COLONIST_SEATS = 12;
+/** Zusätzliche Nutzlast mit Raumhafen (t) */
+export const SPACEPORT_CAPACITY = 8;

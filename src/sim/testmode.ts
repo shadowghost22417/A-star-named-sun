@@ -36,7 +36,7 @@ export function applyTestMode(state: GameState): TestModeResult {
       t.progress = tileDays(t);
       t.done = true;
     }
-    for (const m of MODULES) if (m.id !== 'core') o.inventory[m.id] = Math.max(o.inventory[m.id] ?? 0, TEST_MODULES);
+    for (const m of MODULES) if (m.id !== 'core' && !m.city) o.inventory[m.id] = Math.max(o.inventory[m.id] ?? 0, TEST_MODULES);
     const cap = Math.max(outpostBalance(o).storage, 1);
     o.stock.air = o.stock.water = o.stock.food = cap;
     o.stock.parts = Math.max(o.stock.parts, TEST_PARTS);

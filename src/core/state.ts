@@ -87,7 +87,7 @@ export interface RouteState {
 
 export interface TileState {
   id: number;
-  kind: ModuleId | 'corridor';
+  kind: ModuleId | 'corridor' | 'road';
   /** Linke obere Ecke im Raster */
   x: number;
   y: number;
@@ -117,6 +117,25 @@ export interface DepositState {
   revealed: boolean;
 }
 
+export type ZoneKind = 'residential' | 'industry' | 'commerce' | 'research';
+
+/** Automatisch gewachsenes Gebäude auf einem Zonenfeld */
+export interface LotState {
+  x: number;
+  y: number;
+  zone: ZoneKind;
+  /** Ausbaustufe 1–3 */
+  level: number;
+}
+
+export interface CityState {
+  name: string;
+  foundedJd: number;
+  /** Gemalte Zonen je Feld ("x,y") */
+  zones: Record<string, ZoneKind>;
+  lots: LotState[];
+}
+
 export interface OutpostState {
   id: number;
   body: string;
@@ -139,6 +158,8 @@ export interface OutpostState {
   deposits: DepositState[];
   /** Tage in Folge ohne Atemluft */
   airlessDays: number;
+  /** Gesetzt, sobald der Außenposten zur Hauptstadt erhoben wurde */
+  city?: CityState;
 }
 
 export interface MilestoneEntry {
@@ -201,7 +222,7 @@ export interface GameState {
   pendingExport: number;
 }
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;

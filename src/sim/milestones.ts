@@ -66,9 +66,18 @@ function record(state: GameState, id: string, nationId: string, jd: number): num
 
 /** Meilensteine, die eine gerade erfolgreiche Mission des Spielers erfüllt. */
 export function awardMission(state: GameState, mission: MissionState): MilestoneAward[] {
+  return awardWhere(state, (m) => m.mission === mission.type && (!m.target || m.target === mission.target));
+}
+
+/** Meilensteine, die ein Ereignis im Spiel erfüllt (z. B. Stadtgründung). */
+export function awardEvent(state: GameState, event: 'city', target?: string): MilestoneAward[] {
+  return awardWhere(state, (m) => m.event === event && (!m.target || m.target === target));
+}
+
+function awardWhere(state: GameState, match: (m: (typeof MILESTONES)[number]) => boolean): MilestoneAward[] {
   const awards: MilestoneAward[] = [];
   for (const m of MILESTONES) {
-    if (m.mission !== mission.type || (m.target && m.target !== mission.target)) continue;
+    if (!match(m)) continue;
     const rank = record(state, m.id, state.nationId!, state.jd);
     if (rank < 0) continue;
     const share = rankShare(rank);
