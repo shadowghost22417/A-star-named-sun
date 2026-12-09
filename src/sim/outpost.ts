@@ -246,6 +246,14 @@ export interface OutpostBalance {
   jobs: number;
   storage: number;
   moraleTarget: number;
+  /** Was die Stimmung hebt oder drückt (Abweichung vom Grundwert) */
+  moraleFactors: { label: string; value: number }[];
+  /** Versorgungsgrad 0–1 (Bildung nur in Städten) */
+  health: number;
+  leisure: number;
+  education: number | null;
+  /** Leistungsfähigkeit der Crew 0–1 (Gesundheit, Krisen) */
+  workforce: number;
   connected: Set<number>;
   /** Fertige Module ohne Verbindung */
   unconnected: TileState[];
@@ -262,12 +270,14 @@ function depositNear(o: OutpostState, t: TileState, kind: 'ice' | 'metals'): boo
 export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalance {
   const site = getSite(o.site).props;
   const connected = connectedTiles(o);
+  const storm = crisisActive(o, 'storm', state?.jd);
+  const flare = crisisActive(o, 'flare', state?.jd);
   let powerProd = 0;
   let powerUse = 0;
   const active = o.tiles.filter((t) => t.done && connected.has(t.id) && !isLink(t.kind));
   for (const t of active) {
     const d = getModule(t.kind as ModuleId);
-    const p = t.kind === 'solar' ? d.power * (0.3 + 1.4 * site.sun) : d.power;
+    const p = t.kind === 'solar' ? d.power * (0.3 + 1.4 * site.sun) * (storm ? STORM_SOLAR : 1) : d.power;
     if (p > 0) powerProd += p;
     else powerUse -= p;
   }
@@ -291,6 +301,10 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   let crewCap = 0;
   let storage = 0;
   let morale = 0;
+  let healthCap = 0;
+  let leisureCap = 0;
+  let educationCap = 0;
+  let shelter = false;
   for (const t of active) {
     const d = getModule(t.kind as ModuleId);
     // Erzeuger arbeiten immer, Verbraucher nur mit Strom
@@ -306,6 +320,10 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
     crewCap += d.crew ?? 0;
     storage += d.storage ?? 0;
     morale += (d.morale ?? 0) * k;
+    healthCap += (d.health ?? 0) * k;
+    leisureCap += (d.leisure ?? 0) * k;
+    educationCap += (d.education ?? 0) * k;
+    if (t.kind === 'shelter') shelter = true;
     if (t.kind === 'mine') {
       water += site.ice * 8 * k * (depositNear(o, t, 'ice') ? 2.5 : 1);
       parts += site.metals * 0.6 * k * (depositNear(o, t, 'metals') ? 2.5 : 1) * (hasWorkshop ? 2 : 1);
@@ -322,25 +340,50 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
     parts += (z.parts ?? 0) * l.level * efficiency;
     research += (z.research ?? 0) * l.level * efficiency;
   }
+  // Bedürfnisse: Wie viele der Bewohner sind versorgt?
+  const people = Math.max(1, o.crew);
+  // Ohne Bunker trifft eine Sonneneruption die Gesundheit
+  const health = Math.min(1, healthCap / people) * (flare && !shelter ? 0.5 : 1);
+  const leisure = Math.min(1, leisureCap / people);
+  const education = o.city ? Math.min(1, educationCap / people) : null;
+  // Kranke arbeiten langsamer; während einer Eruption sitzt die Crew im Schutzraum
+  const workforce = (0.6 + 0.4 * health) * (flare ? 0 : 1);
+  research *= (0.6 + 0.4 * health) * (education === null ? 1 : 0.7 + 0.3 * education) * (flare ? 0.3 : 1);
   if (o.crew === 0) {
     research = 0;
     factoryRate = 0;
   }
+  factoryRate *= workforce;
 
-  let moraleTarget = 0.55 + Math.min(0.2, morale);
-  if (o.crew > crewCap) moraleTarget -= 0.25;
-  else moraleTarget += 0.1;
-  if (efficiency < 1) moraleTarget -= 0.15;
-  if (o.stock.water <= 0) moraleTarget -= 0.3;
-  if (o.stock.food <= 0) moraleTarget -= 0.3;
-  moraleTarget = Math.min(1, Math.max(0, moraleTarget));
+  const moraleFactors: { label: string; value: number }[] = [];
+  const factor = (label: string, value: number) => {
+    if (Math.abs(value) >= 0.005) moraleFactors.push({ label, value });
+  };
+  factor('Einrichtung', Math.min(0.2, morale));
+  factor(o.crew > crewCap ? 'Enge' : 'Platz', o.crew > crewCap ? -0.25 : 0.1);
+  factor('Gesundheit', (health - 1) * 0.25);
+  factor('Freizeit', (leisure - 0.5) * 0.2);
+  if (education !== null) factor('Bildung', (education - 0.5) * 0.2);
+  if (efficiency < 1) factor('Strommangel', -0.15);
+  if (o.stock.water <= 0) factor('Kein Wasser', -0.3);
+  if (o.stock.food <= 0) factor('Keine Nahrung', -0.3);
+  if (flare) factor('Sonneneruption', shelter ? -0.05 : -0.25);
+  if (storm) factor('Staubsturm', -0.05);
+  const moraleTarget = Math.min(1, Math.max(0, 0.5 + moraleFactors.reduce((a, f) => a + f.value, 0)));
 
   const unconnected = o.tiles.filter((t) => t.done && !isLink(t.kind) && !connected.has(t.id));
-  const buildRate = o.crew > 0 ? (o.crew / 2) * (hasWorkshop ? 1.5 : 1) : 0;
+  const buildRate = o.crew > 0 ? (o.crew / 2) * (hasWorkshop ? 1.5 : 1) * workforce : 0;
   return {
     powerProd, powerUse, efficiency, air, water, food, parts, fuel, regolith, he3, factoryRate, research, crewCap, jobs, storage,
-    moraleTarget, connected, unconnected, buildRate,
+    moraleTarget, moraleFactors, health, leisure, education, workforce, connected, unconnected, buildRate,
   };
+}
+
+/** Solarertrag während eines Staubsturms */
+export const STORM_SOLAR = 0.3;
+
+export function crisisActive(o: OutpostState, kind: 'flare' | 'storm', jd?: number): boolean {
+  return (o.crises ?? []).some((c) => c.kind === kind && (jd === undefined || (jd >= c.startJd && jd < c.endJd)));
 }
 
 /** Wie viele Tage reichen die Vorräte bei aktueller Bilanz? (Infinity = wachsen) */
@@ -350,7 +393,8 @@ export function daysLeft(stock: number, perDay: number): number {
 
 // ------------------------------------------------------------------ Tagesablauf
 
-export type OutpostEventKind = 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit' | 'produced' | 'city';
+export type OutpostEventKind =
+  | 'built' | 'shortage' | 'evacuated' | 'roverArrived' | 'deposit' | 'produced' | 'city' | 'crisis' | 'emigrated';
 
 export interface OutpostEvent {
   kind: OutpostEventKind;
@@ -409,13 +453,21 @@ function dayOutpost(state: GameState, o: OutpostState): OutpostEvent[] {
     work -= step;
     if (t.progress >= tileDays(t) - 1e-9) {
       t.done = true;
-      if (!isLink(t.kind)) ev.push({ kind: 'built', outpost: o, text: `${o.name}: ${getModule(t.kind).name} fertig` });
+      if (t.repair) {
+        delete t.repair;
+        ev.push({ kind: 'built', outpost: o, text: `${o.name}: ${tileName(t)} repariert` });
+      } else if (!isLink(t.kind)) ev.push({ kind: 'built', outpost: o, text: `${o.name}: ${getModule(t.kind).name} fertig` });
     }
   }
 
   // Stimmung
   o.morale += (b.moraleTarget - o.morale) * 0.03;
   o.airlessDays = o.crew > 0 && o.stock.air <= 0 ? o.airlessDays + 1 : 0;
+  // Unzufriedene Crew kehrt nach und nach zur Erde zurück
+  if (!o.city && o.crew > 1 && o.morale < 0.3 && random(state) < 0.05) {
+    o.crew--;
+    ev.push({ kind: 'emigrated', outpost: o, text: `${o.name}: Ein Crewmitglied kehrt enttäuscht zur Erde zurück` });
+  }
   // Eine Stadt wird nicht evakuiert – dort ziehen Menschen fort (siehe city.ts)
   if (!o.city && o.crew > 0 && (o.airlessDays >= 2 || o.morale < 0.12)) {
     const reason = o.airlessDays >= 2 ? 'keine Atemluft mehr' : 'die Stimmung ist am Boden';

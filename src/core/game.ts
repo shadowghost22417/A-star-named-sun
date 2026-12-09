@@ -11,6 +11,7 @@ import { applyResearch, dequeue, enqueue } from '../sim/research';
 import { cancelMission, orderMission, updateMissions, type MissionEvent } from '../sim/missions';
 import { awardMission, updateRivals, type MilestoneAward } from '../sim/milestones';
 import { foundCity, paintZone, removeLot, updateCities } from '../sim/city';
+import { updateCrises } from '../sim/crises';
 import type { ZoneKind } from './state';
 import type { MissionTypeId } from '../data/missions';
 import type { ModuleId } from '../data/modules';
@@ -128,7 +129,7 @@ export class Game {
       changed = true;
       this.bus.emit('route', ev);
     }
-    for (const ev of [...updateOutposts(this.state), ...updateCities(this.state)]) {
+    for (const ev of [...updateCrises(this.state), ...updateOutposts(this.state), ...updateCities(this.state)]) {
       changed = true;
       this.bus.emit('outpost', ev);
     }

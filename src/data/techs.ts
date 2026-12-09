@@ -40,7 +40,8 @@ export type Unlock =
   | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station'
   | 'outpost:modules' | 'outpost:rover' | 'outpost:mining'
   | 'outpost:propellant' | 'outpost:factory' | 'outpost:he3' | 'logistics:routes'
-  | 'city:found' | 'city:dome';
+  | 'city:found' | 'city:dome'
+  | 'outpost:medbay' | 'outpost:shelter' | 'outpost:redundancy';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -60,6 +61,9 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'logistics:routes': 'Frachtrouten (automatische Versorgung)',
   'city:found': 'Kolonieverwaltung, Siedlerflüge, Aufstieg zur Stadt',
   'city:dome': 'Druckkuppeln für Stadtviertel',
+  'outpost:medbay': 'Krankenstation für Außenposten',
+  'outpost:shelter': 'Strahlenschutzbunker gegen Sonneneruptionen',
+  'outpost:redundancy': 'Halb so viele Ausfälle der Lebenserhaltung',
 };
 
 export interface TechDef {
@@ -222,6 +226,21 @@ export const TECHS: TechDef[] = [
     id: 'long_duration', name: 'Langzeitaufenthalt', branch: 'life', year: 1973, cost: 450, requires: ['closed_life'],
     description: 'Monate im All ohne bleibende Schäden – mit Training und Ernährungsplänen.',
     facilities: [{ id: 'astronauts', level: 3 }],
+  },
+  {
+    id: 'planetary_medicine', name: 'Planetare Medizin', branch: 'life', year: 1978, cost: 500, requires: ['long_duration', 'light_habitats'],
+    description: 'Ärztliche Versorgung fern der Erde: Telemedizin, Notfall-OP, Vorräte für Jahre.',
+    unlocks: ['outpost:medbay'],
+  },
+  {
+    id: 'radiation_shielding', name: 'Strahlenschutz', branch: 'life', year: 1981, cost: 600, requires: ['planetary_medicine'],
+    description: 'Unter meterdickem Regolith übersteht die Crew auch eine Sonneneruption.',
+    unlocks: ['outpost:shelter'],
+  },
+  {
+    id: 'redundant_systems', name: 'Redundante Systeme', branch: 'life', year: 1984, cost: 650, requires: ['planetary_medicine'],
+    description: 'Jede Pumpe doppelt, jeder Filter dreifach: Ausfälle werden selten.',
+    unlocks: ['outpost:redundancy'],
   },
 
   // --- Technik & Energie -----------------------------------------------------
