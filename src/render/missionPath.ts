@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MissionState } from '../core/state';
 import { getBody } from '../data/bodies';
-import { getMissionType } from '../data/missions';
+import { getMissionType, landsOnSurface } from '../data/missions';
 import { getNation } from '../data/nations';
 import { getSite } from '../data/sites';
 import { hash01 } from '../sim/random';
@@ -99,7 +99,7 @@ export function missionPosition(m: MissionState, jd: number, nowMs: number, out:
       return m.target === 'moon' ? cislunar('earth', 'moon', t, jd, out) : interplanetary(m, t, jd, out);
     }
     case 'operating': {
-      if ((def.profile === 'lander' || def.profile === 'crewedLanding') && m.site) {
+      if (landsOnSurface(def) && m.site) {
         const s = getSite(m.site);
         return surfacePosition(m.target, s.lat, s.lon, jd, out);
       }

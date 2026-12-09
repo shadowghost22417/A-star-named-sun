@@ -41,6 +41,7 @@ export class Hud {
   private resResearchRate = el('span', 'delta');
   private dateEl = el('span', 'clock-date');
   private dayEl = el('span', 'clock-day');
+  private testBadge = el('span', 'test-badge hidden', 'Test');
   private speedButtons: HTMLButtonElement[] = [];
   private sheet = el('section', 'sheet panel');
   private sheetTitle = el('h3');
@@ -57,7 +58,7 @@ export class Hud {
   private missions: MissionsPanel;
 
   constructor(private root: HTMLElement, private game: Game, actions: MenuActions, private map: MapBridge) {
-    this.info = new InfoPanel(game);
+    this.info = new InfoPanel(game, map);
     this.missions = new MissionsPanel(game, map);
     this.tabs = [
       { id: 'system', icon: 'system', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
@@ -117,6 +118,8 @@ export class Hud {
             flyby: `${m.name} fliegt an ${body} vorbei`,
             lander: `${m.name} gelandet · ${where}`,
             crewedLanding: `${m.name}: Crew gelandet · ${where}`,
+            outpost: `${m.name}: Außenposten auf ${body} gegründet`,
+            supply: `${m.name}: Fracht in ${where} abgeladen`,
           };
           this.notify(text[def.profile], 'good');
           break;
@@ -131,6 +134,10 @@ export class Hud {
           this.notify(`${m.name}: ${m.result}`, 'good');
           break;
       }
+    });
+    b.on('outpost', (ev) => {
+      const kind = ev.kind === 'shortage' || ev.kind === 'evacuated' ? 'warn' : ev.kind === 'deposit' ? 'good' : 'info';
+      this.notify(ev.text, kind);
     });
     b.on('milestone', (a) => {
       const ms = getMilestone(a.id);
@@ -180,7 +187,9 @@ export class Hud {
 
     const time = el('div', 'time panel');
     const clock = el('div', 'clock');
-    clock.append(this.dateEl, this.dayEl);
+    const dayLine = el('div', 'clock-line');
+    dayLine.append(this.dayEl, this.testBadge);
+    clock.append(this.dateEl, dayLine);
     const speeds = el('div', 'speeds');
     SPEEDS.forEach((s, i) => {
       const label = s === 0 ? 'Pause' : `${s} ${s === 1 ? 'Tag' : 'Tage'} pro Sekunde`;
@@ -205,6 +214,20 @@ export class Hud {
       dock.append(b);
     }
     return dock;
+  }
+
+  /** Außenposten-Ansicht: Dock und Infokarte weichen der Baupalette. */
+  setOutpostMode(on: boolean): void {
+    if (on) this.toggleTab(null);
+    this.root.classList.toggle('outpost-mode', on);
+    this.updateInset();
+  }
+
+  /** Versorgungsflug planen – auch aus der Außenposten-Ansicht heraus. */
+  openSupply(body: string): void {
+    this.missions.openSupply(body);
+    if (this.openTab === 'missions') this.renderSheet();
+    else this.toggleTab('missions');
   }
 
   /** Fahrzeug in der Karte angetippt: Missionen öffnen und hervorheben. */
@@ -263,6 +286,7 @@ export class Hud {
 
   private refreshResources(): void {
     const s = this.game.state;
+    this.testBadge.classList.toggle('hidden', !s.testMode);
     if (!s.nationId) return;
     this.resFunds.textContent = fmt(s.funds, 1);
     this.resFunds.classList.toggle('neg', s.funds < 0);

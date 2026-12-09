@@ -85,5 +85,7 @@ export function applyNation(state: GameState, nationId: string): void {
   state.missionStats = {};
   state.milestones = {};
   state.budgetBonus = 0;
+  state.outposts = [];
+  state.nextOutpostId = 1;
   planRivals(state);
 }

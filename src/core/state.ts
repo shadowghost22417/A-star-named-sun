@@ -2,6 +2,7 @@ import { START_JD } from './calendar';
 import { STARTING_LEVELS, type FacilityId } from '../data/facilities';
 import { startingTechs } from '../sim/research';
 import type { MissionTypeId } from '../data/missions';
+import type { ModuleId } from '../data/modules';
 
 export type SpeedLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -58,6 +59,64 @@ export interface MissionState {
   /** Erkundungsstand des Ziels bei Ankunft (für schrittweise Kartierung) */
   surveyBase?: number;
   result?: string;
+  /** Fracht eines Versorgungsflugs (Modul-/Vorrats-ID → Anzahl) */
+  cargo?: Record<string, number>;
+  /** Mitfliegende Crew (Außenposten, Versorgung) */
+  crew?: number;
+}
+
+export interface TileState {
+  id: number;
+  kind: ModuleId | 'corridor';
+  /** Linke obere Ecke im Raster */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Geleistete Bautage */
+  progress: number;
+  done: boolean;
+}
+
+export interface RoverState {
+  id: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  departJd: number;
+  arriveJd: number;
+  /** Fahrt läuft */
+  moving: boolean;
+}
+
+export interface DepositState {
+  x: number;
+  y: number;
+  kind: 'ice' | 'metals';
+  revealed: boolean;
+}
+
+export interface OutpostState {
+  id: number;
+  body: string;
+  site: string;
+  name: string;
+  foundedJd: number;
+  tiles: TileState[];
+  nextTileId: number;
+  crew: number;
+  /** 0–1 */
+  morale: number;
+  /** Vorräte: Luft, Wasser, Nahrung in Personentagen; Bauteile in Stück */
+  stock: { air: number; water: number; food: number; parts: number };
+  /** Gelieferte, noch nicht aufgestellte Module */
+  inventory: Partial<Record<ModuleId, number>>;
+  rovers: RoverState[];
+  nextRoverId: number;
+  deposits: DepositState[];
+  /** Tage in Folge ohne Atemluft */
+  airlessDays: number;
 }
 
 export interface MilestoneEntry {
@@ -110,9 +169,13 @@ export interface GameState {
   budgetBonus: number;
   /** Zustand des Zufallsgenerators (deterministisch, speicherbar) */
   seed: number;
+  /** Testmodus: sofortige Forschung und Bau, unbegrenzte Ressourcen */
+  testMode?: boolean;
+  outposts: OutpostState[];
+  nextOutpostId: number;
 }
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;
@@ -140,5 +203,7 @@ export function createInitialState(): GameState {
     rivals: [],
     budgetBonus: 0,
     seed: 0x5eed1957,
+    outposts: [],
+    nextOutpostId: 1,
   };
 }

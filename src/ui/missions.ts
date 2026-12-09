@@ -12,7 +12,10 @@ import { firstsOf } from '../sim/milestones';
 import { isInterplanetary } from '../sim/transfer';
 import type { MapBridge } from './bridge';
 import { button, dateStamp, el, fmt, formatDuration, money } from './dom';
-import { icon, iconButton } from './icons';
+import { icon, iconButton, type IconName } from './icons';
+import { MODULES, SUPPLIES, SUPPLY_PACK, SUPPLY_SEATS } from '../data/modules';
+import { isResearched } from '../sim/research';
+import { outpostBalance } from '../sim/outpost';
 import type { Panel } from './panels';
 
 type Segment = 'missions' | 'milestones';
@@ -21,8 +24,11 @@ interface Draft {
   type: MissionTypeId;
   target: string;
   site: string | null;
+  cargo: Record<string, number>;
+  crew: number;
 }
 
+const s0 = (g: Game) => g.state;
 const pct = (v: number) => `${fmt(v * 100)} %`;
 const signedPct = (v: number) => `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v) * 100)} %`;
 
@@ -42,6 +48,13 @@ export class MissionsPanel implements Panel {
     this.leavePlanner();
     this.segment = 'missions';
     this.highlight = id;
+  }
+
+  /** Versorgungsflug zu einem Außenposten vorbereiten. */
+  openSupply(body: string): void {
+    this.segment = 'missions';
+    this.highlight = null;
+    this.draft = { type: 'supply', target: body, site: null, cargo: {}, crew: 0 };
   }
 
   hide(): void {
@@ -100,6 +113,19 @@ export class MissionsPanel implements Panel {
       out.push(el('h4', undefined, 'Laufend'));
       const list = el('div', 'mission-list');
       for (const m of active) list.append(this.missionRow(m));
+      out.push(list);
+    }
+
+    if (s.outposts.length) {
+      out.push(el('h4', undefined, 'Außenposten'));
+      const list = el('div', 'type-list');
+      for (const o of s.outposts) {
+        const b = button('', 'type-row', () => this.map.openOutpost(o.id));
+        const t = el('span', 'type-text');
+        t.append(el('b', undefined, o.name), el('span', 'muted', o.crew ? `${o.crew} Crew · Moral ${fmt(o.morale * 100)} %` : 'Verlassen'));
+        b.append(icon('outpost'), t, icon('arrowRight'));
+        list.append(b);
+      }
       out.push(list);
     }
 
@@ -177,7 +203,11 @@ export class MissionsPanel implements Panel {
 
   private openPlanner(type: MissionTypeId): void {
     const def = getMissionType(type);
-    this.draft = { type, target: def.targets[0], site: null };
+    // Versorgung: zuerst ein Körper mit Außenposten
+    const target = def.profile === 'supply'
+      ? (def.targets.find((t) => s0(this.game).outposts.some((o) => o.body === t)) ?? def.targets[0])
+      : def.targets[0];
+    this.draft = { type, target, site: null, cargo: {}, crew: 0 };
     this.highlight = null;
     this.render();
   }
@@ -204,7 +234,7 @@ export class MissionsPanel implements Panel {
   private renderPlanner(d: Draft): HTMLElement[] {
     const s = this.game.state;
     const def = getMissionType(d.type);
-    const plan = planMission(s, d.type, d.target, d.site);
+    const plan = planMission(s, d.type, d.target, d.site, d.cargo, d.crew);
     const out: HTMLElement[] = [];
 
     const back = button('', 'back-btn', () => {
@@ -273,6 +303,8 @@ export class MissionsPanel implements Panel {
       this.focusedKey = '';
     }
 
+    if (def.profile === 'supply') out.push(...this.renderCargo(d, plan.capacity, plan.mass));
+
     // Zeitplan & Risiko
     out.push(el('h4', undefined, 'Plan'));
     const dl = el('dl', 'plan');
@@ -328,7 +360,7 @@ export class MissionsPanel implements Panel {
     }
 
     const go = button(`Mission beauftragen · ${money(plan.cost)}`, 'primary wide order', () => {
-      const id = this.game.orderMission(d.type, d.target, d.site);
+      const id = this.game.orderMission(d.type, d.target, d.site, d.cargo, d.crew);
       if (id === null) return;
       this.leavePlanner();
       this.highlight = id;
@@ -336,6 +368,66 @@ export class MissionsPanel implements Panel {
     });
     go.disabled = plan.blockers.length > 0;
     out.push(go);
+    return out;
+  }
+
+  /** Fracht zusammenstellen: Module, Vorräte, Rover, Crew. */
+  private renderCargo(d: Draft, capacity: number, mass: number): HTMLElement[] {
+    const s = this.game.state;
+    const o = s.outposts.find((x) => x.body === d.target);
+    const out: HTMLElement[] = [el('h4', undefined, 'Fracht')];
+    if (!o) return out;
+
+    const cap = el('div', 'cargo-cap');
+    const k = capacity > 0 ? mass / capacity : 1;
+    const track = el('div', 'progress');
+    const bar = el('div', `bar${k > 1 ? ' over' : ''}`);
+    bar.style.width = `${Math.min(1, k) * 100}%`;
+    track.append(bar);
+    cap.append(el('span', undefined, `${fmt(mass, 1)} t von ${fmt(capacity)} t`), track);
+    out.push(cap);
+    if (capacity === 0) out.push(el('p', 'muted small', `Frachtflüge brauchen ${'Startrampe'} Stufe 2.`));
+
+    const list = el('div', 'cargo-list');
+    const stepper = (id: string, ic: IconName, name: string, sub: string, value: number, set: (n: number) => void, max = 99) => {
+      const r = el('div', 'cargo-row');
+      const t = el('span', 'cargo-text');
+      t.append(el('b', undefined, name), el('span', 'muted', sub));
+      const minus = button('−', 'step', () => set(Math.max(0, value - 1)));
+      minus.disabled = value === 0;
+      const plus = button('+', 'step', () => set(Math.min(max, value + 1)));
+      plus.disabled = value >= max;
+      r.dataset.cargo = id;
+      r.append(icon(ic), t, minus, el('span', 'num cargo-n', String(value)), plus);
+      list.append(r);
+    };
+    const setCargo = (id: string) => (n: number) => {
+      d.cargo[id] = n;
+      this.render();
+    };
+    for (const sup of SUPPLIES) {
+      if (sup.requires && !isResearched(s, unlockTech(sup.requires).id)) continue;
+      const ic: IconName = sup.id === 'supplies' ? 'food' : sup.id === 'parts' ? 'parts' : 'rover';
+      stepper(sup.id, ic, sup.name, `${sup.description} · ${fmt(sup.mass, 1)} t · ${money(sup.cost, 0)}`, d.cargo[sup.id] ?? 0, setCargo(sup.id));
+    }
+    for (const m of MODULES) {
+      if (m.id === 'core') continue;
+      if (m.requires && !isResearched(s, unlockTech(m.requires).id)) continue;
+      const have = o.inventory[m.id] ?? 0;
+      stepper(m.id, m.id as IconName, m.name, `${fmt(m.mass, 1)} t · ${money(m.cost, 0)}${have ? ` · ${have} im Lager` : ''}`, d.cargo[m.id] ?? 0, setCargo(m.id));
+    }
+    stepper('crew', 'crew', 'Crew', `${o.crew} vor Ort · höchstens ${SUPPLY_SEATS} pro Flug`, d.crew, (n) => {
+      d.crew = n;
+      this.render();
+    }, SUPPLY_SEATS);
+    out.push(list);
+
+    // Lagerplatz prüfen: zu viel Vorrat verfällt
+    const storage = outpostBalance(o).storage;
+    const add = (d.cargo.supplies ?? 0) * SUPPLY_PACK;
+    if (add && Math.max(o.stock.air, o.stock.water, o.stock.food) + add > storage) {
+      out.push(el('div', 'warn-box', `Das Lager fasst ${fmt(storage)} Einheiten je Vorrat – ein Teil der Vorräte geht verloren. Baue ein Lager.`));
+    }
     return out;
   }
 

@@ -1,5 +1,7 @@
 import type { Game } from '../core/game';
+import type { MapBridge } from './bridge';
 import { BODIES, getBody, moonsOf, type BodyDef } from '../data/bodies';
+import { TECHS } from '../data/techs';
 import { FACILITIES, MAX_FACILITY_LEVEL } from '../data/facilities';
 import { getNation, launchCostFactor } from '../data/nations';
 import { computeMonth } from '../sim/economy';
@@ -68,7 +70,7 @@ export class InfoPanel implements Panel {
   readonly root = el('aside', 'info panel');
   private live: { id: string; sun: HTMLElement; earth: HTMLElement | null } | null = null;
 
-  constructor(private game: Game) {}
+  constructor(private game: Game, private map?: MapBridge) {}
 
   render(): void {
     const id = this.game.state.selectedBody;
@@ -113,6 +115,13 @@ export class InfoPanel implements Panel {
       const site = el('p', 'site');
       site.append(el('span', 'muted', 'Raumfahrtzentrum'), el('span', undefined, n.site.name));
       this.root.append(site);
+    }
+
+    const outpost = this.game.state.outposts.find((o) => o.body === id);
+    if (outpost && this.map) {
+      const b2 = button('', 'primary wide op-open', () => this.map!.openOutpost(outpost.id));
+      b2.append(icon('outpost'), el('span', undefined, `${outpost.name} öffnen`));
+      this.root.append(b2);
     }
 
     const moons = moonsOf(id);
@@ -323,6 +332,26 @@ export class MenuPanel implements Panel {
     fresh.append(icon('globe'), el('span', undefined, 'Neues Spiel'));
     actions.append(save, fresh);
     parts.push(actions);
+
+    // Testmodus zum Ausprobieren
+    const test = el('div', 'test-mode-box');
+    const on = !!s.testMode;
+    const toggle = button('', `wide test-toggle${on ? ' on' : ''}`, () => this.game.setTestMode(!on));
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(on));
+    const text = el('span', 'test-text');
+    text.append(el('b', undefined, 'Testmodus'), el('span', 'muted small', 'Forschung und Bau sofort, unbegrenzt Geld, Forschungspunkte, Vorräte, Bauteile und Module. Montage von Raketen ohne Wartezeit.'));
+    const sw = el('span', 'switch');
+    sw.append(el('i'));
+    toggle.append(icon('research'), text, sw);
+    test.append(el('h4', undefined, 'Entwicklung'), toggle);
+    if (on) {
+      const all = button('', 'wide', () => this.game.researchAll());
+      all.append(icon('research'), el('span', undefined, 'Alle Technologien erforschen'));
+      all.disabled = TECHS.every((t) => s.tech.researched.includes(t.id));
+      test.append(all, el('p', 'muted small', 'Beim Ausschalten bleiben Geld und Fortschritt erhalten.'));
+    }
+    parts.push(test);
 
     const help = el('div', 'controls-help');
     help.append(el('h4', undefined, 'Steuerung'));

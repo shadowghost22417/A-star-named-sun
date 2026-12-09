@@ -8,4 +8,6 @@ export interface MapBridge {
   focusBody(id: string, close?: boolean): void;
   followMission(id: number): void;
   setInsetLeft(px: number): void;
+  /** In die Lokalansicht eines Außenpostens wechseln */
+  openOutpost(id: number): void;
 }

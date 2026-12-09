@@ -6,6 +6,8 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import { Game, createInitialState } from './core/game';
 import { loadGame, saveGame } from './core/save';
 import { SystemView } from './render/SystemView';
+import { OutpostView } from './render/OutpostView';
+import { OutpostScreen } from './ui/outpost';
 import { Hud } from './ui/hud';
 import { NationSelect } from './ui/nationSelect';
 import { setupTouchDevice } from './ui/touch';
@@ -13,7 +15,9 @@ import { setupTouchDevice } from './ui/touch';
 setupTouchDevice();
 
 const game = new Game(loadGame() ?? createInitialState());
-const view = new SystemView(document.getElementById('viewport')!);
+const viewport = document.getElementById('viewport')!;
+const view = new SystemView(viewport);
+const outpostView = new OutpostView(viewport);
 let selecting = false;
 
 const hud = new Hud(document.getElementById('hud')!, game, {
@@ -33,7 +37,45 @@ const hud = new Hud(document.getElementById('hud')!, game, {
     view.focus(id, close);
   },
   followMission: (id) => view.followCraft(id),
-  setInsetLeft: (px) => view.setInsetLeft(px),
+  setInsetLeft: (px) => {
+    view.setInsetLeft(px);
+    outpostView.setInsetLeft(px);
+  },
+  openOutpost: (id) => enterOutpost(id),
+});
+
+const outpostScreen = new OutpostScreen(game, outpostView, {
+  exit: () => exitOutpost(),
+  orderSupply: (body) => hud.openSupply(body),
+});
+document.getElementById('hud')!.append(outpostScreen.root);
+
+/** Wechsel in die Lokalansicht eines Außenpostens. */
+function enterOutpost(id: number): void {
+  const o = game.state.outposts.find((x) => x.id === id);
+  if (!o) return;
+  view.setActive(false);
+  outpostView.setActive(true);
+  outpostView.open(o);
+  hud.setOutpostMode(true);
+  outpostScreen.open(id);
+}
+
+function exitOutpost(): void {
+  const o = game.state.outposts.find((x) => x.id === outpostScreen.openId);
+  outpostScreen.close();
+  outpostView.setActive(false);
+  view.setActive(true);
+  hud.setOutpostMode(false);
+  if (o) {
+    game.select(o.body);
+    view.focus(o.body, true);
+  }
+}
+
+game.bus.on('stateChanged', () => outpostScreen.render());
+game.bus.on('stateReplaced', () => {
+  if (outpostScreen.openId !== null) exitOutpost();
 });
 view.onMissionPick = (id) => hud.showMission(id);
 
@@ -71,14 +113,27 @@ if (game.state.nationId) {
 }
 
 let last = performance.now();
+let lastOutpostTick = 0;
 function frame(now: number) {
   const dt = (now - last) / 1000;
   last = now;
   game.update(dt);
   // Während der Nationswahl rendert der Globus – die Systemkarte pausiert (spart Akku).
   if (!selecting) {
-    view.syncMissions(game.state);
-    view.render(game.state.jd, Math.min(dt, 0.1));
+    if (outpostView.isActive) {
+      const o = game.state.outposts.find((x) => x.id === outpostScreen.openId);
+      if (o) {
+        outpostView.sync(o, game.state.jd);
+        outpostView.render();
+        if (now - lastOutpostTick > 250) {
+          lastOutpostTick = now;
+          outpostScreen.tick();
+        }
+      } else exitOutpost();
+    } else {
+      view.syncMissions(game.state);
+      view.render(game.state.jd, Math.min(dt, 0.1));
+    }
     hud.update(now);
   }
   requestAnimationFrame(frame);
@@ -86,4 +141,5 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // Für Debugging/Tests in der Konsole erreichbar.
-(window as unknown as { game: Game }).game = game;
+(window as unknown as { game: Game; openOutpost: (id: number) => void }).game = game;
+(window as unknown as { openOutpost: (id: number) => void }).openOutpost = enterOutpost;

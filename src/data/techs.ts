@@ -37,7 +37,8 @@ export interface TechModifiers {
 /** Spätere Spielinhalte, die eine Technologie freischaltet (Missionen ab M4, Außenposten ab M5). */
 export type Unlock =
   | 'mission:satellite' | 'mission:lunar_probe' | 'mission:crewed_orbit' | 'mission:planetary_probe'
-  | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station' | 'outpost:modules';
+  | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station'
+  | 'outpost:modules' | 'outpost:rover' | 'outpost:mining';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -48,7 +49,9 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:lander': 'Mission: Landesonde',
   'mission:moon_landing': 'Mission: Mondlandung',
   'mission:station': 'Mission: Raumstation',
-  'outpost:modules': 'Außenposten-Module',
+  'outpost:modules': 'Außenposten & Versorgungsflüge',
+  'outpost:rover': 'Rover für Außenposten',
+  'outpost:mining': 'Bergbau-Modul',
 };
 
 export interface TechDef {
@@ -239,9 +242,19 @@ export const TECHS: TechDef[] = [
     facilities: [{ id: 'assembly', level: 3 }],
   },
   {
+    id: 'surface_rover', name: 'Oberflächenrover', branch: 'engineering', year: 1970, cost: 280, requires: ['precision_manufacturing', 'rtg'],
+    description: 'Elektrische Fahrzeuge, die Proben sammeln und Lagerstätten aufspüren.',
+    unlocks: ['outpost:rover'],
+  },
+  {
     id: 'light_habitats', name: 'Leichtbau-Habitate', branch: 'engineering', year: 1974, cost: 450, requires: ['precision_manufacturing', 'closed_life'],
     description: 'Druckmodule, die sich auf fremden Himmelskörpern verbinden lassen.',
     unlocks: ['outpost:modules'],
+  },
+  {
+    id: 'regolith_mining', name: 'Regolith-Bergbau', branch: 'engineering', year: 1976, cost: 520, requires: ['light_habitats'],
+    description: 'Eis schmelzen und Metalle aus dem Boden gewinnen – Wasser und Bauteile vor Ort.',
+    unlocks: ['outpost:mining'],
   },
 
   // --- Organisation ----------------------------------------------------------

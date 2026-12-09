@@ -3,6 +3,7 @@ import type { GameState, MonthlyReport } from '../core/state';
 import { FACILITIES, getFacility } from '../data/facilities';
 import { getNation } from '../data/nations';
 import { missionResearch } from './missions';
+import { outpostResearch, outpostUpkeep } from './outpost';
 import { techModifiers } from './research';
 
 /** Prestige erhöht den Haushalt um bis zu +100 % (bei 250 Prestige). */
@@ -40,7 +41,7 @@ export function facilitySum(state: GameState, key: 'research' | 'prestige' | 'up
 }
 
 export function monthlyResearch(state: GameState): number {
-  const base = facilitySum(state, 'research') + missionResearch(state);
+  const base = facilitySum(state, 'research') + missionResearch(state) + outpostResearch(state);
   return base * getNation(state.nationId!).research * (1 + techModifiers(state).research);
 }
 
@@ -62,6 +63,8 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     const lvl = state.facilities[f.id].level;
     if (lvl > 0) expenses.push({ label: f.name, amount: f.levels[lvl - 1].upkeep * nation.upkeep * (1 - mods.upkeep) });
   }
+  const outposts = outpostUpkeep(state);
+  if (outposts > 0) expenses.push({ label: 'Außenposten', amount: outposts });
   if (state.funds < 0) expenses.push({ label: 'Schuldzinsen', amount: -state.funds * DEBT_INTEREST });
 
   const total = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
@@ -70,7 +73,8 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     expenses,
     balance: total(income) - total(expenses),
     research: monthlyResearch(state),
-    prestige: facilitySum(state, 'prestige'),
+    // Bewohnte Außenposten halten das Interesse wach
+    prestige: facilitySum(state, 'prestige') + state.outposts.filter((o) => o.crew > 0).length,
   };
 }
 

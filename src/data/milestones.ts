@@ -32,6 +32,7 @@ export const MILESTONES: MilestoneDef[] = [
   { id: 'first_jupiter_probe', name: 'Erste Jupitersonde', year: 1973.9, mission: 'planetary_probe', target: 'jupiter', prestige: 25, budget: 0.05 },
   { id: 'first_mercury_probe', name: 'Erste Merkursonde', year: 1974.2, mission: 'planetary_probe', target: 'mercury', prestige: 15, budget: 0.03 },
   { id: 'first_saturn_probe', name: 'Erste Saturnsonde', year: 1979.7, mission: 'planetary_probe', target: 'saturn', prestige: 25, budget: 0.05 },
+  { id: 'first_lunar_base', name: 'Erster Außenposten auf dem Mond', year: 1984, mission: 'outpost', target: 'moon', prestige: 60, budget: 0.12 },
 ];
 
 export function getMilestone(id: string): MilestoneDef {
