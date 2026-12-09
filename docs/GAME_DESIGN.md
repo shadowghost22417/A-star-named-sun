@@ -41,6 +41,14 @@ Transport zwischen Himmelskörpern via **Frachtrouten** (automatisierte Raketenl
 - **Wettlauf um Meilensteine**: 2–4 andere Nationen laufen als simple Hintergrund-Simulation mit (keine Interaktion, keine Diplomatie/Spionage). Sie erreichen Meilensteine nach einem Zeitplan, der sich am Fortschritt des Spielers orientiert.
 - **Meilensteine** (z. B. erster Satellit, erster Mensch im Orbit, erste Mondlandung, erste dauerhafte Mondbasis, erster Mensch auf dem Mars, erste Stadt mit 10.000 Einwohnern, erste interstellare Sonde): Wer zuerst kommt, erhält vollen Prestige-/Budgetbonus; spätere Nationen nur einen reduzierten.
 - **Meilenstein-Zeitleiste** im UI zeigt, wer welchen Meilenstein wann erreicht hat und welche als nächstes anstehen.
+- **Budget-Erhöhung durch Meilensteine**: Jeder erreichte Meilenstein erhöht dauerhaft den monatlichen Staatshaushalt des eigenen Landes (zusätzlich zum einmaligen Prestige). Erstleistung = volle Erhöhung, Zweiter = halbe, danach ein kleiner Rest.
+
+### 6a. Expeditionen, Erkundung & Landestellen
+- **Sichtbare Fahrzeuge**: Alles, was auf Expedition geht – Raketen, Satelliten, Sonden, Weltraumteleskope, Lander und Rover – ist in der 3D-Ansicht sichtbar und bewegt sich zu seinem Einsatzort: Raketen steigen vom Startplatz auf, Sonden folgen ihrer Transferbahn durch das System, Satelliten kreisen um ihren Zielkörper, Rover fahren auf der Oberfläche zu ihrem Ziel.
+- **Weltraumteleskope**: werden in eine Umlaufbahn gebracht und erfüllen Beobachtungsaufträge über Monate/Jahre. Sie liefern Forschungspunkte und eigene Meilensteine, z. B. „Tiefes Feld“, „erster Exoplanet“, „erstes Bild eines Schwarzen Lochs“ (späte Tech, eher Teleskopverbund).
+- **Erkundung vor bemannten Missionen**: Bevor Menschen zu einem Himmelskörper fliegen dürfen, muss er zuerst mit Satelliten/Sonden untersucht werden (Kartierung → Landestellen werden sichtbar, Risiken bekannt).
+  - Ausnahme: Nationen mit **autoritärer Führung** (Nationseigenschaft) dürfen ohne Erkundung starten. Dafür ist das Risiko hoch: unbekannte Landestellen, höhere Ausfallwahrscheinlichkeit, bei Verlust einer Crew großer Prestigeverlust.
+- **Landestellen wählen**: Auf der Planetenansicht wählt der Spieler die Landestelle selbst. Jede Stelle hat eigene Eigenschaften, z. B. Gelände/Neigung (Landerisiko), Sonnenlicht (Energie), Wassereis, Metalle/Regolith/Helium‑3, Strahlung, Temperatur, wissenschaftlicher Wert. Ohne Erkundung sind die Eigenschaften nur grob geschätzt. Die Landestelle eines Außenpostens bestimmt später, was dort gut gebaut werden kann.
 
 ### 7. Außenposten-Phase (manueller Bau)
 - Auf neuem Himmelskörper: Lander bringt ein **Kernmodul**. Danach baut der Spieler auf einem Raster (Rasterzelle ≈ 5 m) per Hand:
@@ -105,12 +113,12 @@ Jeder Meilenstein ist spielbar/testbar und wird einzeln committet auf `claude/st
 2. **M1 – Sonnensystem**: 3D-Systemkarte mit Sonne, Planeten, wichtigen Monden auf vereinfachten Kepler-Bahnen, Kamera, Auswahl/Infopanel.
 3. **M2 – Nation & Wirtschaft**: Nationswahl auf Erdglobus, Budget/Prestige, monatliche Abrechnung, Raumfahrtzentrum auf der Erde.
 4. **M3 – Forschung**: Tech-Baum (Daten + UI), weiches Zeit-Gating, erste ~30 Techs bis ~1975.
-5. **M4 – Missionen & Meilenstein-Wettlauf**: Raketen/Sonden starten, Startfenster, Transferdauer, Meilensteine (erster Satellit, Mond-Vorbeiflug, Landung) → Prestige; andere Nationen als Hintergrund-Simulation, Meilenstein-Zeitleiste.
-6. **M5 – Außenposten-Bau**: Lokalansicht auf dem Mond, Rasterbau von Kern, Gängen, Räumen; Verbindungsprüfung; Luft/Strom/Wasser/Nahrung; Crew & Moral; Lieferung per Fracht.
+5. **M4 – Missionen & Meilenstein-Wettlauf**: Raketen/Sonden/Satelliten starten, Startfenster, Transferdauer; Fahrzeuge fliegen sichtbar auf der Systemkarte zu ihrem Ziel; Erkundung von Himmelskörpern durch Satelliten als Voraussetzung für bemannte Missionen (Ausnahme: autoritäre Nationen mit höherem Risiko); Landestellen-Wahl mit Eigenschaften; Meilensteine (erster Satellit, Mond-Vorbeiflug, Landung) → Prestige **und dauerhafte Budget-Erhöhung**; andere Nationen als Hintergrund-Simulation, Meilenstein-Zeitleiste.
+6. **M5 – Außenposten-Bau**: Lokalansicht auf dem Mond (an der gewählten Landestelle), Rover fahren sichtbar über die Oberfläche, Rasterbau von Kern, Gängen, Räumen; Verbindungsprüfung; Luft/Strom/Wasser/Nahrung; Crew & Moral; Lieferung per Fracht.
 7. **M6 – Ressourcen & Logistik**: Abbau, Lager, Frachtrouten zwischen Körpern, ISRU-Treibstoff.
 8. **M7 – Stadt-Phase**: Aufstieg zur Hauptstadt, Straßen, Zonen malen, Nachfrage, automatisches Gebäudewachstum, Dienste, einzeln platzierte Spezialgebäude (Startrampe).
 9. **M8 – Bedürfnisse vertiefen**: Gesundheit, Bildung, Freizeit, Moral, Abwanderung, Krisenereignisse (Staubsturm, Sonneneruption, Ausfall der Lebenserhaltung).
-10. **M9 – Weitere Welten**: Mars, Venus, Asteroiden, Jupiter-/Saturnmonde mit eigenen Umweltregeln; Techs bis 2150.
+10. **M9 – Weitere Welten**: Mars, Venus, Asteroiden, Jupiter-/Saturnmonde mit eigenen Umweltregeln; Weltraumteleskope mit Beobachtungsaufträgen (Exoplaneten, Schwarzes Loch); Techs bis 2150.
 11. **M10 – Politur**: Ziele/Wertung, Tutorial, Ereignisse, Balancing, Sound, Performance.
 
 Begründung der Reihenfolge: zuerst Zeit & Raum (Loop + Karte), weil alles darauf aufbaut; dann Wirtschaft/Forschung, damit Missionen eine Kostenbasis haben; Außenposten vor Stadt (Spielablauf-Reihenfolge und das Rastersystem wird für Zonen wiederverwendet); der Meilenstein-Wettlauf kommt mit den Missionen, weil Meilensteine dort entstehen.
