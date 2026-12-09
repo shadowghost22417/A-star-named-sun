@@ -36,6 +36,10 @@ describe('Daten', () => {
 
   it('jeder Meilenstein gehört zu einem Missionstyp mit passendem Ziel', () => {
     for (const ms of MILESTONES) {
+      if (!ms.mission) {
+        expect(ms.event, ms.id).toBeDefined();
+        continue;
+      }
       const def = MISSION_TYPES.find((m) => m.id === ms.mission)!;
       expect(def, ms.id).toBeDefined();
       if (ms.target) expect(def.targets).toContain(ms.target);
@@ -210,7 +214,7 @@ describe('Meilensteine', () => {
     delete old.rivals;
     delete old.milestones;
     const s = deserialize(JSON.stringify(old))!;
-    expect(s.version).toBe(6);
+    expect(s.version).toBe(7);
     expect(s.missions).toEqual([]);
     expect(s.rivals).toHaveLength(3);
   });

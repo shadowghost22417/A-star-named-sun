@@ -707,3 +707,15 @@ h4 { margin: 0 0 8px; }
 .prod-btn .prod-text { flex: 1; }
 .prod-text.stack { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
 .prod-btn { min-height: 48px; }
+
+/* ---------------------------------------------------------------- Stadt */
+.demand { display: flex; gap: 10px; align-items: flex-end; height: 40px; margin-top: 4px; }
+.demand-col { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 22px; }
+.demand-track { position: relative; display: flex; align-items: flex-end; width: 8px; height: 28px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.demand-track i { display: block; width: 100%; border-radius: 2px; }
+.demand-col.neg .demand-track i { opacity: 0.25; }
+.demand-label { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.found-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.found-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.found-item .ico { width: 14px; height: 14px; }
+.found-item.ok { color: var(--text, #e8e8e8); }

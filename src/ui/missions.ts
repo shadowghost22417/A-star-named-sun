@@ -6,14 +6,14 @@ import { getMissionType, MISSION_TYPES, needsSite, type MissionTypeId } from '..
 import { getNation } from '../data/nations';
 import { getSite, SITE_PROPERTIES, sitesOf } from '../data/sites';
 import {
-  activeMissions, missionCost, missionProgress, missionUnlocked, planMission, surveyOf, unlockTech,
+  activeMissions, missionCost, missionProgress, missionUnlocked, planMission, supplySeats, surveyOf, unlockTech,
 } from '../sim/missions';
 import { firstsOf } from '../sim/milestones';
 import { isInterplanetary } from '../sim/transfer';
 import type { MapBridge } from './bridge';
 import { button, dateStamp, el, fmt, formatDuration, money } from './dom';
 import { icon, iconButton, type IconName } from './icons';
-import { cargoName, MODULES, REUSE_DISCOUNT, SUPPLIES, SUPPLY_PACK, SUPPLY_SEATS, type CargoId } from '../data/modules';
+import { cargoName, MODULES, REUSE_DISCOUNT, SUPPLIES, SUPPLY_PACK, type CargoId } from '../data/modules';
 import { ROUTE_INTERVALS, routeName, routesUnlocked } from '../sim/routes';
 import { techForUnlock } from '../data/techs';
 import { isResearched } from '../sim/research';
@@ -484,15 +484,16 @@ export class MissionsPanel implements Panel {
       stepper(sup.id, ic, sup.name, `${sup.description} · ${fmt(sup.mass, 1)} t · ${money(sup.cost, 0)}`, d.cargo[sup.id] ?? 0, setCargo(sup.id));
     }
     for (const m of MODULES) {
-      if (m.id === 'core') continue;
+      if (m.id === 'core' || m.city) continue;
       if (m.requires && !isResearched(s, unlockTech(m.requires).id)) continue;
       const have = o.inventory[m.id] ?? 0;
       stepper(m.id, m.id as IconName, m.name, `${fmt(m.mass, 1)} t · ${money(m.cost, 0)}${have ? ` · ${have} im Lager` : ''}`, d.cargo[m.id] ?? 0, setCargo(m.id));
     }
-    stepper('crew', 'crew', 'Crew', `${o.crew} vor Ort · höchstens ${SUPPLY_SEATS} pro Flug`, d.crew, (n) => {
+    const seats = supplySeats(s);
+    stepper('crew', 'crew', seats > 4 ? 'Crew & Siedler' : 'Crew', `${o.crew} vor Ort · höchstens ${seats} pro Flug`, d.crew, (n) => {
       d.crew = n;
       this.render();
-    }, SUPPLY_SEATS);
+    }, seats);
     out.push(list);
 
     // Lagerplatz prüfen: zu viel Vorrat verfällt

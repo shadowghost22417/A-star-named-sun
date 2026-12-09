@@ -39,7 +39,8 @@ export type Unlock =
   | 'mission:satellite' | 'mission:lunar_probe' | 'mission:crewed_orbit' | 'mission:planetary_probe'
   | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station'
   | 'outpost:modules' | 'outpost:rover' | 'outpost:mining'
-  | 'outpost:propellant' | 'outpost:factory' | 'outpost:he3' | 'logistics:routes';
+  | 'outpost:propellant' | 'outpost:factory' | 'outpost:he3' | 'logistics:routes'
+  | 'city:found' | 'city:dome';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -57,6 +58,8 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'outpost:factory': 'Fertigung von Modulen vor Ort',
   'outpost:he3': 'Helium-3 aus dem Bergbau',
   'logistics:routes': 'Frachtrouten (automatische Versorgung)',
+  'city:found': 'Kolonieverwaltung, Siedlerflüge, Aufstieg zur Stadt',
+  'city:dome': 'Druckkuppeln für Stadtviertel',
 };
 
 export interface TechDef {
@@ -276,8 +279,18 @@ export const TECHS: TechDef[] = [
     description: 'Der Sonnenwind hat seltenes Helium-3 im Boden abgelagert. Auf der Erde ist es viel Geld wert.',
     unlocks: ['outpost:he3'],
   },
+  {
+    id: 'pressure_domes', name: 'Druckkuppeln', branch: 'engineering', year: 1988, cost: 950, requires: ['insitu_manufacturing'],
+    description: 'Transparente Kuppeln aus gesintertem Regolithglas überspannen ganze Stadtviertel.',
+    unlocks: ['city:dome'],
+  },
 
   // --- Organisation ----------------------------------------------------------
+  {
+    id: 'planetary_settlements', name: 'Planetare Siedlungen', branch: 'society', year: 1990, cost: 1100, requires: ['cargo_logistics', 'light_habitats'],
+    description: 'Verwaltung, Recht und Alltag für Menschen, die bleiben wollen. Aus Außenposten werden Städte.',
+    unlocks: ['city:found'],
+  },
   {
     id: 'cargo_logistics', name: 'Frachtlogistik', branch: 'society', year: 1977, cost: 380, requires: ['light_habitats'],
     description: 'Feste Flugpläne und standardisierte Frachtcontainer: Versorgungsflüge starten von selbst.',

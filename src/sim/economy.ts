@@ -4,6 +4,7 @@ import { FACILITIES, getFacility } from '../data/facilities';
 import { getNation } from '../data/nations';
 import { missionResearch } from './missions';
 import { outpostResearch, outpostUpkeep } from './outpost';
+import { cityTaxes } from './city';
 import { techModifiers } from './research';
 
 /** Prestige erhöht den Haushalt um bis zu +100 % (bei 250 Prestige). */
@@ -57,6 +58,7 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     { label: 'Verwaltung', amount: base * hqBudgetBonus(state) },
     { label: 'Technologien', amount: base * mods.budget },
     { label: 'Export (Helium-3)', amount: state.pendingExport ?? 0 },
+    { label: 'Steuern der Städte', amount: cityTaxes(state) },
   ].filter((i) => i.amount > 0.005);
 
   const expenses: { label: string; amount: number }[] = [];
@@ -75,7 +77,8 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     balance: total(income) - total(expenses),
     research: monthlyResearch(state),
     // Bewohnte Außenposten halten das Interesse wach
-    prestige: facilitySum(state, 'prestige') + state.outposts.filter((o) => o.crew > 0).length,
+    prestige: facilitySum(state, 'prestige') + state.outposts.filter((o) => o.crew > 0).length
+      + state.outposts.filter((o) => o.city).length * 2,
   };
 }
 
