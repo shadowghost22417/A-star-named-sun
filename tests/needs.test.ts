@@ -175,7 +175,7 @@ describe('Krisen', () => {
     const old = JSON.parse(JSON.stringify({ ...g.state, version: 7 }));
     delete old.outposts[0].crises;
     const s = deserialize(JSON.stringify(old))!;
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     expect(s.outposts[0].crises).toEqual([]);
   });
 });

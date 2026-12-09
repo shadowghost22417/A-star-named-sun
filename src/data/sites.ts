@@ -24,6 +24,8 @@ export interface SiteDef {
   /** Gelände = Rauheit/Neigung (hoch = gefährlich), Strahlung (hoch = schlecht) */
   props: Record<SiteProperty, number>;
   note: string;
+  /** Schwebende Stelle in der Atmosphäre (nur für Wolkenstädte) */
+  aerial?: boolean;
 }
 
 const site = (
@@ -67,10 +69,58 @@ export const SITES: SiteDef[] = [
     'Hochland am Äquator, zerklüftet.'),
   site('venus', 'maxwell', 'Maxwell Montes', 65, 3, 0.9, 0.1, 0, 0.7, 0.9, 0.1,
     'Höchstes Gebirge der Venus – etwas kühler, sehr steil.'),
+  { ...site('venus', 'venus_clouds', 'Wolkenschicht (55 km)', 0, 0, 0.1, 1, 0, 0, 0.5, 0.2,
+    'Über den Säurewolken: Erddruck, 25 °C – und unten die Hölle.'), aerial: true },
+
+  // Asteroiden und kleine Monde
+  site('ceres', 'occator', 'Krater Occator', 19.8, -120.6, 0.3, 0.6, 0.6, 0.5, 0.9, 0.3,
+    'Helle Salzflecken: einst stieg Sole aus dem Inneren auf.'),
+  site('ceres', 'ahuna', 'Ahuna Mons', -10.5, -44, 0.6, 0.6, 0.5, 0.6, 0.8, 0.3,
+    'Ein einsamer Eisvulkan, vier Kilometer hoch.'),
+  site('ceres', 'kerwan', 'Kerwan-Becken', -10.8, 123.9, 0.2, 0.6, 0.3, 0.7, 0.5, 0.3,
+    'Altes, flaches Becken mit metallreichem Grund.'),
+  site('phobos', 'stickney', 'Krater Stickney', 1, -49, 0.4, 0.6, 0.1, 0.6, 0.6, 0.4,
+    'Riesiger Krater auf einem winzigen Mond – Blick direkt auf den Mars.'),
+  site('phobos', 'limtoc', 'Limtoc', -11, -54, 0.3, 0.6, 0.05, 0.5, 0.5, 0.4,
+    'Kleiner Krater im Stickney, geschützt und flach.'),
+  site('deimos', 'swift', 'Krater Swift', 12.5, 1.5, 0.2, 0.6, 0.05, 0.5, 0.4, 0.4,
+    'Glatte Staubdecke auf dem kleinsten Marsmond.'),
+
+  // Jupitermonde
+  site('io', 'loki', 'Loki Patera', 13, -51, 0.7, 0.2, 0, 0.8, 1, 1,
+    'Ein See aus Lava. Für Menschen tödlich – für Sonden ein Paradies.'),
+  site('europa', 'conamara', 'Conamara Chaos', 9.7, -86.9, 0.6, 0.3, 1, 0.2, 1, 1,
+    'Zerbrochene Eisschollen über einem verborgenen Ozean.'),
+  site('europa', 'thera', 'Thera Macula', -47, -181, 0.4, 0.3, 1, 0.2, 0.9, 1,
+    'Möglicher Schmelzwassersee dicht unter dem Eis.'),
+  site('ganymede', 'galileo_regio', 'Galileo Regio', 35, -145, 0.3, 0.3, 0.8, 0.4, 0.6, 0.4,
+    'Dunkles, altes Hochland voller Krater.'),
+  site('ganymede', 'uruk', 'Uruk Sulcus', 0, -160, 0.4, 0.3, 0.9, 0.3, 0.7, 0.4,
+    'Helle Rillen aus jüngerem Eis.'),
+  site('callisto', 'valhalla', 'Valhalla-Becken', 18, -56, 0.3, 0.3, 0.7, 0.4, 0.6, 0.1,
+    'Gewaltiges Ringbecken – fernab von Jupiters Strahlung.'),
+  site('callisto', 'asgard', 'Asgard-Becken', 32, -140, 0.4, 0.3, 0.7, 0.4, 0.5, 0.1,
+    'Zweites großes Ringbecken, ruhig und eisreich.'),
+
+  // Saturnmonde
+  site('titan', 'kraken', 'Kraken Mare', 68, -50, 0.2, 0.1, 0.6, 0.2, 0.9, 0.05,
+    'Ein Meer aus flüssigem Methan und Ethan.'),
+  site('titan', 'shangri_la', 'Shangri-La', -10, -165, 0.15, 0.1, 0.5, 0.3, 0.7, 0.05,
+    'Dunkle Dünenfelder aus organischem Staub.'),
+  site('enceladus', 'tiger_stripes', 'Tigerstreifen', -85, 0, 0.6, 0.2, 1, 0.1, 1, 0.1,
+    'Spalten am Südpol, aus denen Wasser ins All schießt.'),
 ];
 
 export function sitesOf(body: string): SiteDef[] {
   return SITES.filter((s) => s.body === body);
+}
+
+/** Stellen, die für eine Landung oder einen Außenposten infrage kommen */
+export function sitesFor(body: string, outpost: boolean): SiteDef[] {
+  const all = sitesOf(body);
+  // Auf der Venus gibt es Außenposten nur schwebend, Landesonden nur am Boden
+  if (body === 'venus') return all.filter((s) => !!s.aerial === outpost);
+  return all;
 }
 
 export function getSite(id: string): SiteDef {

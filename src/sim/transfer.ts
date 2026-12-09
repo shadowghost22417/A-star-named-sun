@@ -10,9 +10,15 @@ const YEAR = 365.256;
 /** Flugzeit Erde → Mond */
 export const MOON_TRANSFER_DAYS = 4;
 
+/** Körper, der die Sonne umläuft: Monde fremder Planeten werden über ihren Planeten erreicht. */
+export function hostOf(bodyId: string): string {
+  const b = getBody(bodyId);
+  return !b.elements && b.parent && b.parent !== 'sun' && b.parent !== 'earth' ? b.parent : bodyId;
+}
+
 /** Mittlerer Bahnradius (große Halbachse) in AE */
 export function orbitRadiusAu(bodyId: string): number {
-  return getBody(bodyId).elements?.a ?? 1;
+  return getBody(hostOf(bodyId)).elements?.a ?? 1;
 }
 
 /** Flugzeit eines Hohmann-Transfers zwischen zwei Kreisbahnen (Tage). */
@@ -32,13 +38,18 @@ export function synodicDays(bodyId: string): number {
 
 /** Interplanetares Ziel (Planet/Zwergplanet), kein Erdorbit und kein Erdmond. */
 export function isInterplanetary(target: string): boolean {
-  return target !== 'earth' && target !== 'moon' && !!getBody(target).elements;
+  return target !== 'earth' && target !== 'moon' && !!getBody(hostOf(target)).elements;
 }
 
-export function transferDays(target: string): number {
+/** Einschwenken in das Mondsystem eines fremden Planeten */
+export const CAPTURE_DAYS = 30;
+
+/** Flugzeit; speed < 1 verkürzt interplanetare Flüge (bessere Antriebe). */
+export function transferDays(target: string, speed = 1): number {
   if (target === 'earth') return 0;
   if (target === 'moon') return MOON_TRANSFER_DAYS;
-  return Math.round(hohmannDays(1, orbitRadiusAu(target)));
+  const capture = hostOf(target) !== target ? CAPTURE_DAYS : 0;
+  return Math.round(hohmannDays(1, orbitRadiusAu(target)) * speed + capture);
 }
 
 function longitude(bodyId: string, jd: number): number {
@@ -58,6 +69,7 @@ export function requiredPhase(target: string): number {
 
 /** Abweichung vom idealen Startwinkel zum Zeitpunkt jd (rad, −π…π). */
 export function phaseError(target: string, jd: number): number {
+  target = hostOf(target);
   return wrap(longitude(target, jd) - longitude('earth', jd) - requiredPhase(target));
 }
 

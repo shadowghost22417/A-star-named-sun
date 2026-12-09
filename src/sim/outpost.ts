@@ -7,7 +7,8 @@ import { getSite } from '../data/sites';
 import { getBody } from '../data/bodies';
 import { random } from './random';
 import { isResearched } from './research';
-import { techForUnlock } from '../data/techs';
+import { techForUnlock, type Unlock } from '../data/techs';
+import { HEATING, worldOf } from '../data/worlds';
 
 /**
  * Außenposten: Rasterbau aus Kern, Gängen und Modulen.
@@ -49,7 +50,7 @@ export function createOutpost(state: GameState, body: string, site: string, crew
     id: state.nextOutpostId++,
     body,
     site,
-    name: `${getBody(body).name}basis ${getSite(site).name}`,
+    name: worldOf(body).floating ? `Wolkenstadt ${getBody(body).name}` : `${getBody(body).name}basis ${getSite(site).name}`,
     foundedJd: state.jd,
     tiles: [{ id: 1, kind: 'core', x: c, y: c, w: 2, h: 2, progress: 0, done: true }],
     nextTileId: 2,
@@ -57,7 +58,8 @@ export function createOutpost(state: GameState, body: string, site: string, crew
     morale: 0.7,
     stock: { air: START_STOCK, water: START_STOCK, food: START_STOCK, parts: 12, fuel: 0, regolith: 0, he3: 0 },
     production: [],
-    inventory: { solar: 1, lifesupport: 1 },
+    // In der Dunkelheit des äußeren Systems kommt ein Reaktor statt eines Solarfelds mit
+    inventory: worldOf(body).solar < 0.2 ? { reactor: 1, lifesupport: 1 } : { solar: 1, lifesupport: 1 },
     rovers: [],
     nextRoverId: 1,
     deposits: makeDeposits(state, site),
@@ -70,6 +72,7 @@ export function createOutpost(state: GameState, body: string, site: string, crew
 /** Verborgene Lagerstätten rund um die Landestelle – je nach Eigenschaften der Stelle. */
 function makeDeposits(state: GameState, siteId: string): DepositState[] {
   const p = getSite(siteId).props;
+  if (getSite(siteId).aerial) return [];
   const out: DepositState[] = [];
   const c = GRID_SIZE / 2;
   for (let i = 0; i < 7; i++) {
@@ -104,13 +107,15 @@ function inBounds(x: number, y: number, w = 1, h = 1): boolean {
   return x >= 0 && y >= 0 && x + w <= GRID_SIZE && y + h <= GRID_SIZE;
 }
 
-export type PlaceBlocker = 'bounds' | 'occupied' | 'inventory' | 'parts' | 'regolith' | 'city' | 'tech';
+export type PlaceBlocker = 'bounds' | 'occupied' | 'inventory' | 'parts' | 'regolith' | 'city' | 'tech' | 'world';
 
 export function canPlaceModule(o: OutpostState, id: ModuleId, x: number, y: number, rotated = false): PlaceBlocker | null {
   const def = getModule(id);
   const w = rotated ? def.h : def.w;
   const h = rotated ? def.w : def.h;
   if (!inBounds(x, y, w, h)) return 'bounds';
+  // Ohne Boden kein Bergbau
+  if (id === 'mine' && worldOf(o.body).floating) return 'world';
   const occ = occupancy(o);
   const lots = lotCells(o);
   for (let dx = 0; dx < w; dx++) {
@@ -270,6 +275,8 @@ function depositNear(o: OutpostState, t: TileState, kind: 'ice' | 'metals'): boo
 export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalance {
   const site = getSite(o.site).props;
   const connected = connectedTiles(o);
+  const world = worldOf(o.body);
+  const has = (u: Unlock) => !!state && isResearched(state, techForUnlock(u).id);
   const storm = crisisActive(o, 'storm', state?.jd);
   const flare = crisisActive(o, 'flare', state?.jd);
   let powerProd = 0;
@@ -277,9 +284,11 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   const active = o.tiles.filter((t) => t.done && connected.has(t.id) && !isLink(t.kind));
   for (const t of active) {
     const d = getModule(t.kind as ModuleId);
-    const p = t.kind === 'solar' ? d.power * (0.3 + 1.4 * site.sun) * (storm ? STORM_SOLAR : 1) : d.power;
+    const p = t.kind === 'solar' ? solarOutput(o, d.power) * (storm ? STORM_SOLAR : 1) : d.power;
     if (p > 0) powerProd += p;
     else powerUse -= p;
+    // Eisige Welten: jedes bewohnte Modul muss beheizt werden
+    if (world.cold && !d.outside) powerUse += HEATING * (has('env:cold') ? 0.5 : 1);
   }
   const lots = o.city?.lots ?? [];
   for (const l of lots) powerUse += getZone(l.zone).power * l.level;
@@ -310,12 +319,14 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
     // Erzeuger arbeiten immer, Verbraucher nur mit Strom
     let k = d.power < 0 ? efficiency : 1;
     // Die Treibstoffanlage steht still, wenn kein Wasser da ist
-    if (t.kind === 'propellant' && o.stock.water <= 0) k = 0;
+    if (t.kind === 'propellant' && o.stock.water <= 0 && !world.methane) k = 0;
     fuel += (d.fuel ?? 0) * k;
     if (t.kind === 'factory') factoryRate += k;
     air += (d.air ?? 0) * k;
-    water += (d.water ?? 0) * k;
-    food += (d.food ?? 0) * k;
+    // Auf Titan kommt der Treibstoff aus Methan – ohne Wasser
+    water += (t.kind === 'propellant' && world.methane ? 0 : d.water ?? 0) * k;
+    if (t.kind === 'lifesupport') water += (world.atmoWater ?? 0) * k;
+    food += (d.food ?? 0) * k * (t.kind === 'greenhouse' && has('outpost:bioregen') ? 1.5 : 1);
     research += (d.research ?? 0) * k;
     crewCap += d.crew ?? 0;
     storage += d.storage ?? 0;
@@ -326,7 +337,7 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
     if (t.kind === 'shelter') shelter = true;
     if (t.kind === 'mine') {
       water += site.ice * 8 * k * (depositNear(o, t, 'ice') ? 2.5 : 1);
-      parts += site.metals * 0.6 * k * (depositNear(o, t, 'metals') ? 2.5 : 1) * (hasWorkshop ? 2 : 1);
+      parts += site.metals * 0.6 * k * (depositNear(o, t, 'metals') ? 2.5 : 1) * (hasWorkshop ? 2 : 1) * (world.micro ? 1.5 : 1);
       regolith += 3 * k;
       // Helium-3 stammt aus dem Sonnenwind: viel Sonne, viel Helium-3
       if (he3Tech) he3 += site.sun * 0.03 * k;
@@ -343,7 +354,9 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   // Bedürfnisse: Wie viele der Bewohner sind versorgt?
   const people = Math.max(1, o.crew);
   // Ohne Bunker trifft eine Sonneneruption die Gesundheit
-  const health = Math.min(1, healthCap / people) * (flare && !shelter ? 0.5 : 1);
+  // Strahlung: Bunker und Strahlenresistenz halbieren jeweils die Belastung
+  const rad = (world.radiation ?? 0) * (shelter ? 0.5 : 1) * (has('env:radiation') ? 0.5 : 1);
+  const health = Math.min(1, healthCap / people) * (flare && !shelter ? 0.5 : 1) * (1 - 0.3 * rad);
   const leisure = Math.min(1, leisureCap / people);
   const education = o.city ? Math.min(1, educationCap / people) : null;
   // Kranke arbeiten langsamer; während einer Eruption sitzt die Crew im Schutzraum
@@ -369,6 +382,8 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
   if (o.stock.food <= 0) factor('Keine Nahrung', -0.3);
   if (flare) factor('Sonneneruption', shelter ? -0.05 : -0.25);
   if (storm) factor('Staubsturm', -0.05);
+  if (rad > 0) factor('Strahlung', -0.2 * rad);
+  if (world.micro) factor('Schwerelosigkeit', -0.05);
   const moraleTarget = Math.min(1, Math.max(0, 0.5 + moraleFactors.reduce((a, f) => a + f.value, 0)));
 
   const unconnected = o.tiles.filter((t) => t.done && !isLink(t.kind) && !connected.has(t.id));
@@ -377,6 +392,11 @@ export function outpostBalance(o: OutpostState, state?: GameState): OutpostBalan
     powerProd, powerUse, efficiency, air, water, food, parts, fuel, regolith, he3, factoryRate, research, crewCap, jobs, storage,
     moraleTarget, moraleFactors, health, leisure, education, workforce, connected, unconnected, buildRate,
   };
+}
+
+/** Ertrag eines Solarfelds: Lage der Stelle und Abstand zur Sonne */
+export function solarOutput(o: OutpostState, power: number): number {
+  return power * (0.3 + 1.4 * getSite(o.site).props.sun) * worldOf(o.body).solar;
 }
 
 /** Solarertrag während eines Staubsturms */

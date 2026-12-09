@@ -12,6 +12,7 @@ import { cancelMission, orderMission, updateMissions, type MissionEvent } from '
 import { awardMission, updateRivals, type MilestoneAward } from '../sim/milestones';
 import { foundCity, paintZone, removeLot, updateCities } from '../sim/city';
 import { updateCrises } from '../sim/crises';
+import { cancelObservation, startObservation, updateObservations, type ObservationEvent } from '../sim/observations';
 import type { ZoneKind } from './state';
 import type { MissionTypeId } from '../data/missions';
 import type { ModuleId } from '../data/modules';
@@ -46,6 +47,7 @@ export interface GameEvents {
   milestone: MilestoneAward;
   warning: { text: string };
   route: RouteEvent;
+  observation: ObservationEvent;
 }
 
 /** Größter Simulationsschritt pro Tick (Tage), damit Tagesereignisse nicht übersprungen werden. */
@@ -133,6 +135,11 @@ export class Game {
       changed = true;
       this.bus.emit('outpost', ev);
     }
+    for (const ev of updateObservations(this.state)) {
+      changed = true;
+      this.bus.emit('observation', ev);
+      for (const a of ev.awards) this.bus.emit('milestone', a);
+    }
     for (const a of updateRivals(this.state)) {
       changed = true;
       this.bus.emit('milestone', a);
@@ -188,7 +195,11 @@ export class Game {
     if (!this.state.testMode) return;
     for (const t of TECHS) if (!this.state.tech.researched.includes(t.id)) enqueue(this.state, t.id);
     // Still abschließen – sonst gäbe es eine Meldung pro Technologie
+    // Späte Technologien sind vor ihrer Zeit extrem teuer – im Testmodus zählt das nicht
+    const keep = this.state.research;
+    this.state.research = Number.MAX_SAFE_INTEGER;
     const n = applyResearch(this.state).length;
+    this.state.research = keep;
     if (n) this.bus.emit('warning', { text: `Testmodus: ${n} Technologien erforscht` });
     this.bus.emit('stateChanged', {});
   }
@@ -282,6 +293,16 @@ export class Game {
     for (const ev of updateRoutes(this.state)) if (ev.route === r) this.bus.emit('route', ev);
     this.bus.emit('stateChanged', {});
     return r.id;
+  }
+
+  observe(missionId: number, observationId: string): boolean {
+    const ok = startObservation(this.state, missionId, observationId);
+    if (ok) this.bus.emit('stateChanged', {});
+    return ok;
+  }
+
+  cancelObservation(missionId: number): void {
+    if (cancelObservation(this.state, missionId)) this.bus.emit('stateChanged', {});
   }
 
   setRouteActive(id: number, active: boolean): void {

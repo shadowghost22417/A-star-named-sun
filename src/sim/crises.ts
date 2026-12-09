@@ -1,6 +1,7 @@
 import type { CrisisKind, GameState, OutpostState, TileState } from '../core/state';
 import { getModule } from '../data/modules';
 import { techForUnlock } from '../data/techs';
+import { worldOf } from '../data/worlds';
 import { connectedTiles, isLink, tileName, type OutpostEvent } from './outpost';
 import { random } from './random';
 import { isResearched } from './research';
@@ -22,8 +23,6 @@ export const CRISIS_ODDS = {
   quake: 1 / 900,
 };
 export const FLARE_DAYS = 3;
-/** Körper mit Staubstürmen */
-export const STORM_BODIES = new Set(['mars']);
 /** Anteil der Bauzeit, den eine Reparatur braucht */
 export const REPAIR_SHARE = 0.4;
 
@@ -71,7 +70,7 @@ export function updateCrises(state: GameState): OutpostEvent[] {
   }
 
   for (const o of inhabited) {
-    if (STORM_BODIES.has(o.body) && !(o.crises ?? []).some((c) => c.kind === 'storm') && random(state) < CRISIS_ODDS.storm) {
+    if (worldOf(o.body).storms && !(o.crises ?? []).some((c) => c.kind === 'storm') && random(state) < CRISIS_ODDS.storm) {
       const days = 10 + Math.floor(random(state) * 21);
       startCrisis(o, 'storm', state.jd, days);
       ev.push({ kind: 'crisis', outpost: o, text: `Staubsturm über ${o.name} – Solarfelder liefern ${days} Tage kaum Strom` });

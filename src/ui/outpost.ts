@@ -1,3 +1,4 @@
+import { worldOf } from '../data/worlds';
 import type { Game } from '../core/game';
 import type { OutpostState, TileState, ZoneKind } from '../core/state';
 import { getBody } from '../data/bodies';
@@ -6,7 +7,7 @@ import { getSite } from '../data/sites';
 import { isResearched } from '../sim/research';
 import { unlockTech } from '../sim/missions';
 import {
-  airlockReady, canPlaceModule, canProduce, factoryReady, corridorPath, daysLeft, isLink, occupancy, outpostBalance, roverPosition,
+  airlockReady, canPlaceModule, solarOutput, canProduce, factoryReady, corridorPath, daysLeft, isLink, occupancy, outpostBalance, roverPosition,
   tileDays, tileName,
 } from '../sim/outpost';
 import { activeCrises } from '../sim/crises';
@@ -40,6 +41,7 @@ const PLACE_TEXT = {
   parts: 'Zu wenige Bauteile',
   regolith: 'Zu wenig Regolith',
   city: 'Erst in einer Stadt möglich',
+  world: 'Hier gibt es keinen Boden zum Graben',
   tech: 'Technologie fehlt',
 } as const;
 
@@ -277,10 +279,11 @@ export class OutpostScreen {
       item(c.tech, 'Technologie „Planetare Siedlungen“');
       item(c.crew, `Mindestens ${CITY_POP} Bewohner (jetzt ${o.crew})`);
       item(c.admin, 'Kolonieverwaltung gebaut und verbunden');
+      if (!c.ground) item(false, 'Zu wenig Schwerkraft für eine Stadt');
       row('city', 'Aufstieg zur Stadt', '', '', list);
     }
     row('power', 'Strom', `${fmt(b.powerProd, 1)} / ${fmt(b.powerUse, 1)}`,
-      b.efficiency < 1 ? `Nur ${fmt(b.efficiency * 100)} % Leistung – mehr Solarfelder` : 'Erzeugung / Bedarf', undefined, b.efficiency < 1);
+      b.efficiency < 1 ? `Nur ${fmt(b.efficiency * 100)} % Leistung – ${worldOf(o.body).solar < 0.2 ? 'Reaktor bauen' : 'mehr Solarfelder'}` : 'Erzeugung / Bedarf', undefined, b.efficiency < 1);
     const stockRow = (ic: IconName, label: string, stock: number, net: number) => {
       const left = daysLeft(stock, net);
       const sub = `${net >= 0 ? '+' : '−'}${fmt(Math.abs(net), 1)}/Tag${Number.isFinite(left) ? ` · reicht ${fmt(left)} Tage` : ''}`;
@@ -306,6 +309,7 @@ export class OutpostScreen {
       const job = o.production[0];
       row('factory', 'Fertigung', `${o.production.length}`, `${getModule(job.module).name} · ${fmt((job.progress / recipe(job.module).days) * 100)} %${b.factoryRate === 0 ? ' · steht still' : ''}`, undefined, b.factoryRate === 0);
     }
+    row('world', 'Umwelt', '', worldOf(o.body).rules.join(' · '));
     row('research', 'Forschung', `+${fmt(b.research, 1)}/M`, b.buildRate > 0 ? `Bautempo ${fmt(b.buildRate, 1)} Tage/Tag` : o.crew > 0 ? 'Die Arbeit ruht' : 'Ohne Crew ruht der Bau');
 
     const warn: string[] = [];
@@ -527,8 +531,7 @@ export class OutpostScreen {
       if (!v) return;
       dl.append(el('dt', undefined, k), el('dd', undefined, `${v > 0 ? '+' : '−'}${fmt(Math.abs(v), 1)}${unit}`));
     };
-    const sun = getSite(o.site).props.sun;
-    add('Strom', id === 'solar' ? d.power * (0.3 + 1.4 * sun) : d.power);
+    add('Strom', id === 'solar' ? solarOutput(o, d.power) : d.power);
     add('Atemluft', d.air, '/Tag');
     add('Wasser', d.water, '/Tag');
     add('Nahrung', d.food, '/Tag');

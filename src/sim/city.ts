@@ -1,6 +1,7 @@
 import type { GameState, LotState, OutpostState, TileState, ZoneKind } from '../core/state';
 import { getModule, GRID_SIZE } from '../data/modules';
 import { getSite } from '../data/sites';
+import { worldOf } from '../data/worlds';
 import { techForUnlock } from '../data/techs';
 import {
   CITY_POP, getZone, LOT_PARTS, ROAD_REACH, TAX_PER_COMMERCE, TAX_PER_RESIDENT, ZONES,
@@ -32,22 +33,24 @@ export interface FoundingCheck {
   tech: boolean;
   crew: boolean;
   admin: boolean;
+  /** Genug Schwerkraft für eine Stadt */
+  ground: boolean;
 }
 
 export function foundingChecks(state: GameState, o: OutpostState): FoundingCheck {
-  return { tech: cityTechReady(state), crew: o.crew >= CITY_POP, admin: adminReady(o) };
+  return { tech: cityTechReady(state), crew: o.crew >= CITY_POP, admin: adminReady(o), ground: !worldOf(o.body).micro };
 }
 
 export function canFoundCity(state: GameState, o: OutpostState): boolean {
   const c = foundingChecks(state, o);
-  return !o.city && c.tech && c.crew && c.admin;
+  return !o.city && c.tech && c.crew && c.admin && c.ground;
 }
 
 /** Außenposten zur Hauptstadt erheben. Liefert die Meilensteine (oder null). */
 export function foundCity(state: GameState, o: OutpostState): MilestoneAward[] | null {
   if (!canFoundCity(state, o)) return null;
   // Kurzname der Landestelle: „Shackleton-Kraterrand“ → „Shackleton“
-  const name = getSite(o.site).name.split(/[- ]/)[0];
+  const name = getSite(o.site).aerial ? 'Aphrodite' : getSite(o.site).name.split(/[- ]/)[0];
   o.city = { name, foundedJd: state.jd, zones: {}, lots: [] };
   o.name = name;
   state.prestige += 20;

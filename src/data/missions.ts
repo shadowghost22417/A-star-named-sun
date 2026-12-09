@@ -1,4 +1,9 @@
 import type { Unlock } from './techs';
+import { OUTPOST_BODIES } from './worlds';
+
+/** Ziele für Planetenorbiter und Landesonden außerhalb des Erde-Mond-Systems */
+const ORBITER_TARGETS = ['mercury', 'venus', 'mars', 'phobos', 'deimos', 'ceres', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
+const LANDER_TARGETS = ['moon', 'mars', 'venus', 'phobos', 'ceres', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus'];
 
 /**
  * Missionstypen. Kosten in Mio. $, Zeiten in Tagen.
@@ -7,7 +12,7 @@ import type { Unlock } from './techs';
 
 export type MissionTypeId =
   | 'satellite' | 'lunar_probe' | 'crewed_orbit' | 'planetary_probe'
-  | 'docking' | 'lander' | 'moon_landing' | 'station' | 'outpost' | 'supply';
+  | 'docking' | 'lander' | 'moon_landing' | 'station' | 'outpost' | 'supply' | 'orbiter' | 'telescope';
 
 /**
  * earthOrbit – bleibt im Erdorbit
@@ -74,7 +79,7 @@ export const MISSION_TYPES: MissionTypeDef[] = [
   {
     id: 'planetary_probe', name: 'Planetensonde', short: 'Sonde', unlock: 'mission:planetary_probe',
     description: 'Fliegt im Startfenster zu einem Planeten und fotografiert ihn im Vorbeiflug.',
-    profile: 'flyby', crewed: false, targets: ['venus', 'mars', 'mercury', 'jupiter', 'saturn'],
+    profile: 'flyby', crewed: false, targets: ['venus', 'mars', 'mercury', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'],
     cost: 60, prepDays: 270, pad: 2, tracking: 2, reliability: 0.62, operatingDays: 20, survey: 0.5,
     reward: { prestige: 12, research: 50 },
   },
@@ -88,7 +93,7 @@ export const MISSION_TYPES: MissionTypeDef[] = [
   {
     id: 'lander', name: 'Landesonde', short: 'Lander', unlock: 'mission:lander',
     description: 'Setzt an einer selbst gewählten Stelle weich auf und untersucht den Boden.',
-    profile: 'lander', crewed: false, targets: ['moon', 'mars', 'venus'],
+    profile: 'lander', crewed: false, targets: LANDER_TARGETS,
     cost: 80, prepDays: 300, pad: 2, tracking: 2, reliability: 0.62, operatingDays: 90, survey: 0.25,
     reward: { prestige: 14, research: 60 }, monthlyResearch: 2,
   },
@@ -109,16 +114,30 @@ export const MISSION_TYPES: MissionTypeDef[] = [
   {
     id: 'outpost', name: 'Außenposten gründen', short: 'Basis', unlock: 'outpost:modules',
     description: 'Ein Kernmodul landet mit zwei Crewmitgliedern an der gewählten Stelle – der Grundstein einer Basis.',
-    profile: 'outpost', crewed: true, targets: ['moon'],
+    profile: 'outpost', crewed: true, targets: OUTPOST_BODIES,
     cost: 420, prepDays: 540, pad: 3, tracking: 2, astronauts: 2, reliability: 0.84, operatingDays: 0,
     reward: { prestige: 40, research: 60 },
   },
   {
     id: 'supply', name: 'Versorgungsflug', short: 'Fracht', unlock: 'outpost:modules',
     description: 'Bringt Module, Vorräte, Bauteile, Rover und Crew zu einem Außenposten.',
-    profile: 'supply', crewed: false, targets: ['moon'],
+    profile: 'supply', crewed: false, targets: OUTPOST_BODIES,
     cost: 45, prepDays: 180, pad: 2, tracking: 2, reliability: 0.86, operatingDays: 1,
     reward: { prestige: 2, research: 0 },
+  },
+  {
+    id: 'orbiter', name: 'Planetenorbiter', short: 'Orbiter', unlock: 'mission:orbiter',
+    description: 'Schwenkt in eine Umlaufbahn ein und kartiert Planeten und Monde vollständig – Voraussetzung für Crews.',
+    profile: 'orbiter', crewed: false, targets: ORBITER_TARGETS,
+    cost: 110, prepDays: 330, pad: 2, tracking: 2, reliability: 0.7, operatingDays: 365, survey: 1,
+    reward: { prestige: 10, research: 80 }, monthlyResearch: 4,
+  },
+  {
+    id: 'telescope', name: 'Weltraumteleskop', short: 'Teleskop', unlock: 'mission:telescope',
+    description: 'Ein Observatorium im Orbit. Zehn Jahre Beobachtungsaufträge: Exoplaneten, Galaxien, Schwarze Löcher.',
+    profile: 'earthOrbit', crewed: false, targets: ['earth'],
+    cost: 260, prepDays: 480, pad: 3, tracking: 2, reliability: 0.85, operatingDays: 3650,
+    reward: { prestige: 12, research: 60 }, monthlyResearch: 6,
   },
 ];
 
@@ -131,7 +150,9 @@ export function getMissionType(id: MissionTypeId): MissionTypeDef {
 }
 
 /** Äußere Planeten: teurer, unzuverlässiger, brauchen die große Bodenstation. */
-export const OUTER_TARGETS = new Set(['jupiter', 'saturn']);
+export const OUTER_TARGETS = new Set([
+  'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus',
+]);
 
 /** Der Spieler wählt die Landestelle selbst */
 export function needsSite(def: MissionTypeDef): boolean {

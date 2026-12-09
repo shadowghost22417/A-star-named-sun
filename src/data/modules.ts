@@ -10,7 +10,7 @@ export type ModuleId =
   | 'core' | 'quarters' | 'lifesupport' | 'solar' | 'greenhouse' | 'lab'
   | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad' | 'propellant' | 'factory'
   | 'admin' | 'dome' | 'clinic' | 'school' | 'park' | 'spaceport'
-  | 'medbay' | 'lounge' | 'shelter';
+  | 'medbay' | 'lounge' | 'shelter' | 'reactor' | 'fusion';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -116,6 +116,14 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'shelter', name: 'Strahlenschutzbunker', description: 'Unter Regolith vergraben. Schützt bei Sonneneruptionen.',
     w: 2, h: 2, mass: 4, cost: 15, buildDays: 25, power: 0, requires: 'outpost:shelter',
+  },
+  {
+    id: 'reactor', name: 'Oberflächenreaktor', description: 'Kompakter Kernreaktor: Strom unabhängig von der Sonne.',
+    w: 2, h: 2, mass: 6, cost: 60, buildDays: 30, power: 12, outside: true, requires: 'outpost:reactor',
+  },
+  {
+    id: 'fusion', name: 'Fusionskraftwerk', description: 'Verschmilzt Helium-3 und Deuterium. Strom für eine ganze Stadt.',
+    w: 3, h: 3, mass: 12, cost: 160, buildDays: 60, power: 60, outside: true, requires: 'outpost:fusion',
   },
   {
     id: 'admin', name: 'Kolonieverwaltung', description: 'Rathaus, Gericht und Funkzentrale. Ohne sie wird aus dem Außenposten keine Stadt.',

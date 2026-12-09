@@ -52,7 +52,14 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Faktoren („drückt: Enge“), kranke Crews arbeiten langsamer, Unzufriedene kehren zur Erde zurück.
   Krisen: Sonneneruptionen, Staubstürme (Mars), Mondbeben und Ausfälle der Lebenserhaltung, die die Crew
   repariert; Werkstatt und die Technologie „Redundante Systeme“ senken die Ausfallrate
-- Als Nächstes: **M9 – Weitere Welten**
+- **M9 – Weitere Welten** ✅ Außenposten auf Mars, Venus (schwebende Wolkenstadt), Ceres, Phobos, Deimos,
+  Europa, Ganymed, Kallisto, Titan und Enceladus – jede Welt mit eigenen Regeln: weniger Sonnenlicht,
+  Kälte (Heizstrom), Strahlung, Mikrogravitation (keine Stadt, leichter Abbau), Methan als Treibstoff,
+  Wasser aus der Atmosphäre. Reaktor und Fusionskraftwerk für das dunkle äußere System, Monde fremder
+  Planeten über deren Startfenster, schnellere Antriebe. Planetenorbiter und Weltraumteleskope mit
+  Beobachtungsaufträgen (Exoplanet, Schwarzes Loch, Erdzwilling) als Meilensteine; 23 neue Technologien
+  bis 2140, verdichtete Zeitachse im Technologiebaum ab 1990
+- Als Nächstes: **M10 – Politur**
 
 ## Entwicklung
 
