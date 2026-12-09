@@ -25,7 +25,17 @@ const hud = new Hud(document.getElementById('hud')!, game, {
     game.replaceState(createInitialState());
     openNationSelect();
   },
+}, {
+  showSites: (body, sites, onPick) => view.showSites(body, sites, onPick),
+  clearSites: () => view.clearSites(),
+  focusBody: (id, close) => {
+    game.select(id);
+    view.focus(id, close);
+  },
+  followMission: (id) => view.followCraft(id),
+  setInsetLeft: (px) => view.setInsetLeft(px),
 });
+view.onMissionPick = (id) => hud.showMission(id);
 
 function openNationSelect(): void {
   selecting = true;
@@ -67,6 +77,7 @@ function frame(now: number) {
   game.update(dt);
   // Während der Nationswahl rendert der Globus – die Systemkarte pausiert (spart Akku).
   if (!selecting) {
+    view.syncMissions(game.state);
     view.render(game.state.jd, Math.min(dt, 0.1));
     hud.update(now);
   }

@@ -5,6 +5,9 @@ import type { FacilityId } from '../data/facilities';
 import { settleMonth } from '../sim/economy';
 import { applyNation, completeConstruction, startUpgrade } from '../sim/spacecenter';
 import { applyResearch, dequeue, enqueue } from '../sim/research';
+import { cancelMission, orderMission, updateMissions, type MissionEvent } from '../sim/missions';
+import { awardMission, updateRivals, type MilestoneAward } from '../sim/milestones';
+import type { MissionTypeId } from '../data/missions';
 
 export { createInitialState, STATE_VERSION } from './state';
 export type { GameState, SpeedLevel } from './state';
@@ -27,6 +30,8 @@ export interface GameEvents {
   /** Neuer Spielstand geladen oder neues Spiel begonnen */
   stateReplaced: Record<string, never>;
   nationChosen: { nationId: string };
+  mission: MissionEvent;
+  milestone: MilestoneAward;
   warning: { text: string };
 }
 
@@ -83,6 +88,19 @@ export class Game {
     for (const done of completeConstruction(this.state)) {
       this.bus.emit('facilityCompleted', done);
     }
+    let changed = false;
+    for (const ev of updateMissions(this.state)) {
+      changed = true;
+      this.bus.emit('mission', ev);
+      if (ev.kind === 'arrived') {
+        for (const a of awardMission(this.state, ev.mission)) this.bus.emit('milestone', a);
+      }
+    }
+    for (const a of updateRivals(this.state)) {
+      changed = true;
+      this.bus.emit('milestone', a);
+    }
+    if (changed) this.bus.emit('stateChanged', {});
   }
 
   private onMonth(): void {
@@ -130,6 +148,17 @@ export class Game {
   unqueueTech(id: string): void {
     dequeue(this.state, id);
     this.bus.emit('stateChanged', {});
+  }
+
+  /** Mission in Auftrag geben; liefert die Missions-ID oder null. */
+  orderMission(type: MissionTypeId, target: string, site?: string | null): number | null {
+    const m = orderMission(this.state, type, target, site);
+    if (m) this.bus.emit('stateChanged', {});
+    return m?.id ?? null;
+  }
+
+  cancelMission(id: number): void {
+    if (cancelMission(this.state, id)) this.bus.emit('stateChanged', {});
   }
 
   setSpeed(speed: SpeedLevel): void {

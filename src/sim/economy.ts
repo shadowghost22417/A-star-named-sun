@@ -2,6 +2,7 @@ import { calendarFromJd, START_JD } from '../core/calendar';
 import type { GameState, MonthlyReport } from '../core/state';
 import { FACILITIES, getFacility } from '../data/facilities';
 import { getNation } from '../data/nations';
+import { missionResearch } from './missions';
 import { techModifiers } from './research';
 
 /** Prestige erhöht den Haushalt um bis zu +100 % (bei 250 Prestige). */
@@ -39,7 +40,8 @@ export function facilitySum(state: GameState, key: 'research' | 'prestige' | 'up
 }
 
 export function monthlyResearch(state: GameState): number {
-  return facilitySum(state, 'research') * getNation(state.nationId!).research * (1 + techModifiers(state).research);
+  const base = facilitySum(state, 'research') + missionResearch(state);
+  return base * getNation(state.nationId!).research * (1 + techModifiers(state).research);
 }
 
 /** Vorschau / Abrechnung eines Monats. */
@@ -50,6 +52,7 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
   const income = [
     { label: 'Staatshaushalt', amount: base },
     { label: 'Prestige-Bonus', amount: base * prestigeBonus(state) },
+    { label: 'Meilensteine', amount: base * state.budgetBonus },
     { label: 'Verwaltung', amount: base * hqBudgetBonus(state) },
     { label: 'Technologien', amount: base * mods.budget },
   ].filter((i) => i.amount > 0.005);

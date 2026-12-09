@@ -312,12 +312,115 @@ h4 { margin: 0 0 8px; }
 .nation-card .nation-head > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .nation-card h2 { margin: 6px 0 0; font-size: 30px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; }
 .nation-card .perk { font-size: 14px; line-height: 1.5; color: #c9c8c4; margin: 0 0 16px; }
+.nation-card .perk.small { font-size: 12.5px; color: var(--muted); margin: -6px 0 16px; }
 .nation-card dl { margin-bottom: 20px; }
+
+/* ---------------------------------------------------------------- Missionen */
+.segments { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius); margin-bottom: 18px; overflow: hidden; }
+.segments .seg { flex: 1; border: none; border-radius: 0; min-height: 40px; background: transparent; color: var(--muted); font-size: 14px; }
+.segments .seg + .seg { border-left: 1px solid var(--line-strong); }
+.segments .seg.active { background: var(--text); color: var(--bg); }
+.missions h4 { margin-top: 18px; }
+.missions h4:first-of-type { margin-top: 0; }
+.mission-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.mission-row { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 12px 12px 14px; }
+.mission-row.highlight { border-color: var(--text); }
+.mission-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.mission-head > .ico { color: var(--text); flex: none; }
+.mission-titles { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mission-titles b { font-weight: 500; font-size: 15px; }
+.mission-titles .muted { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mission-head .icon-btn { margin: -6px -6px -6px 0; }
+.mission-row .build-meta { margin: 0 0 8px; }
+.mission-row .progress { margin: 0; }
+.mission-row button.small { margin-top: 10px; min-height: 36px; font-size: 13px; width: 100%; }
+.type-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.type-row {
+  justify-content: flex-start; gap: 14px; min-height: 56px; padding: 0 4px; text-align: left;
+  border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
+}
+.type-row > .ico:first-child { color: var(--text); flex: none; }
+.type-row > .ico:last-child { color: var(--faint); flex: none; width: 16px; height: 16px; }
+.type-row.locked { color: var(--muted); }
+.type-row.locked > .ico:first-child { color: var(--faint); }
+.type-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.type-text b { font-weight: 500; font-size: 15px; }
+.type-text .muted { font-size: 12.5px; }
+.archive .ledger-row span:last-child { font-family: var(--sans); color: var(--muted); }
+.archive .ledger-row.failed span:last-child { color: var(--neg); }
+
+.back-btn { border: none; background: transparent; padding: 0 8px 0 0; min-height: 36px; gap: 8px; color: var(--muted); margin: -6px 0 8px -4px; }
+.back-btn .ico { width: 18px; height: 18px; }
+.planner-head { display: flex; flex-direction: column; gap: 6px; }
+.planner-head h3 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em; }
+.missions .desc { font-size: 14px; line-height: 1.5; color: #c9c8c4; margin: 10px 0 4px; }
+.target-chip { gap: 8px; }
+.target-chip.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+.chip-sub { font-family: var(--mono); font-size: 11px; opacity: 0.7; }
+.site-list { display: flex; flex-direction: column; gap: 6px; }
+.site-row {
+  flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; text-align: left;
+  background: transparent; min-height: 0;
+}
+.site-row.active { border-color: var(--text); background: var(--raise); }
+.site-name b { font-weight: 500; font-size: 14px; }
+.site-props { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
+.prop { display: flex; flex-direction: column; gap: 3px; }
+.prop-name { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.meter { height: 3px; background: var(--line); border-radius: 1px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--muted); }
+.meter.good i { background: var(--text); }
+.meter.bad i { background: var(--warn); }
+.meter.unknown i { background: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 6px); }
+.site-note { font-size: 13px; line-height: 1.45; color: #c9c8c4; }
+.missions dl.plan { display: grid; grid-template-columns: auto 1fr; margin: 0 0 8px; }
+.missions dl.plan dt, .missions dl.plan dd { padding: 7px 0; border-bottom: 1px solid var(--line); margin: 0; font-size: 14px; }
+.missions dl.plan dd { text-align: right; font-family: var(--mono); font-size: 13px; }
+.factors { margin: 10px 0 12px; }
+.factors .ledger-row { font-size: 13px; padding: 5px 0; }
+.factors .neg { color: var(--warn); }
+.missions p.small { line-height: 1.45; margin: 8px 0; }
+.milestone-hint { display: flex; gap: 10px; align-items: flex-start; border-left: 2px solid var(--text); padding: 4px 0 4px 12px; font-size: 13px; margin: 12px 0; }
+.milestone-hint .ico { width: 18px; height: 18px; flex: none; }
+.missions .warn-box { margin: 12px 0; display: flex; flex-direction: column; gap: 4px; }
+.missions button.order { justify-content: center; margin-top: 8px; min-height: 48px; }
+
+.score { display: flex; gap: 8px; margin: 4px 0 16px; }
+.score-item { flex: 1; display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+.score-item.me { border-color: var(--text); }
+.score-item .num { font-family: var(--mono); font-size: 18px; }
+.milestone-list { display: flex; flex-direction: column; }
+.milestone-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.milestone-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.milestone-head b { font-weight: 500; font-size: 14px; }
+.milestone-row:not(.reached) .milestone-head b { color: var(--muted); }
+.milestone-row.first .milestone-head b::before { content: ''; display: inline-block; width: 6px; height: 6px; background: var(--text); border-radius: 50%; margin: 0 8px 2px 0; }
+.achievers { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; }
+.achiever { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.achiever .code { min-width: 0; height: auto; border: none; padding: 0; color: var(--text); }
+.achiever.me { border-color: var(--text); color: var(--text); }
+.achiever .rank { color: var(--faint); }
+
+/* Raumfahrzeuge & Landestellen in der Karte */
+.craft-label {
+  pointer-events: auto; cursor: pointer; padding: 2px 6px; margin-left: 4px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(236, 235, 232, 0.85); text-shadow: 0 0 6px #000, 0 0 2px #000; white-space: nowrap;
+}
+.touch .craft-label { padding: 8px 8px; }
+.site-marker {
+  pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.05em; color: rgba(236, 235, 232, 0.8);
+  text-shadow: 0 0 6px #000, 0 0 2px #000; white-space: nowrap; transform: translateX(calc(50% - 10px));
+}
+.site-marker i { width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%; flex: none; background: rgba(5, 6, 8, 0.6); }
+.site-marker.selected { color: #fff; }
+.site-marker.selected i { background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18); }
 
 /* ---------------------------------------------------------------- Forschung */
 .sheet.wide { right: calc(var(--gap) + var(--sar)); width: auto; }
 .sheet.wide .sheet-scroll { padding: 0; overflow: hidden; display: flex; }
-#hud.wide-open .info { display: none; }
+#hud.wide-open .info, #hud.missions-open .info { display: none; }
 .research { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .queue { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); min-height: 58px; }
 .queue-stats { display: flex; align-items: baseline; gap: 8px; flex: none; white-space: nowrap; }

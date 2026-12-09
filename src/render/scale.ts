@@ -49,3 +49,17 @@ export function displayPosition(bodyId: string, jd: number, out = new THREE.Vect
   }
   return eclipticToThree(compressAu(heliocentricAu(bodyId, jd)), out);
 }
+
+/**
+ * Monde sind gebunden rotiert: Länge 0° zeigt immer zum Mutterkörper.
+ * Liefert den Drehwinkel um die y-Achse (Planeten drehen sich in der Karte nicht).
+ */
+export function bodyRotationY(bodyId: string, jd: number): number {
+  const body = getBody(bodyId);
+  if (body.kind !== 'moon') return 0;
+  const o = moonOffsetKm(body, jd);
+  // Richtung Mond → Mutterkörper in Three-Koordinaten: (−x, ·, +y)
+  const dx = -o.x;
+  const dz = o.y;
+  return Math.atan2(-dz, dx);
+}

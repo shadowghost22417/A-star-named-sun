@@ -2,6 +2,13 @@ import { SPEEDS, type Game, type SpeedLevel } from '../core/game';
 import { getFacility } from '../data/facilities';
 import { getTech } from '../data/techs';
 import { TechTreePanel } from './techTree';
+import { MissionsPanel } from './missions';
+import type { MapBridge } from './bridge';
+import { getBody } from '../data/bodies';
+import { getMilestone } from '../data/milestones';
+import { getMissionType } from '../data/missions';
+import { getNation } from '../data/nations';
+import { getSite } from '../data/sites';
 import { computeMonth, monthlyResearch } from '../sim/economy';
 import { dateStamp, el, fmt, missionDay } from './dom';
 import { icon, iconButton, type IconName } from './icons';
@@ -10,7 +17,7 @@ import {
   type MenuActions, type Panel,
 } from './panels';
 
-type TabId = 'system' | 'center' | 'research' | 'finance' | 'menu';
+type TabId = 'system' | 'center' | 'missions' | 'research' | 'finance' | 'menu';
 
 interface Tab {
   id: TabId;
@@ -47,12 +54,15 @@ export class Hud {
   /** Finger/Maus liegt gerade auf einem Panel – dann nicht neu aufbauen, sonst geht der Tipp verloren. */
   private pressing = false;
   private pendingRender = false;
+  private missions: MissionsPanel;
 
-  constructor(private root: HTMLElement, private game: Game, actions: MenuActions) {
+  constructor(private root: HTMLElement, private game: Game, actions: MenuActions, private map: MapBridge) {
     this.info = new InfoPanel(game);
+    this.missions = new MissionsPanel(game, map);
     this.tabs = [
       { id: 'system', icon: 'system', label: 'System', title: 'Sonnensystem', panel: new BodiesPanel(game, () => this.onBodyPicked()) },
       { id: 'center', icon: 'center', label: 'Zentrum', title: 'Raumfahrtzentrum', panel: new SpaceCenterPanel(game) },
+      { id: 'missions', icon: 'launchpad', label: 'Missionen', title: 'Missionen', panel: this.missions },
       { id: 'research', icon: 'research', label: 'Forschung', title: 'Forschung', panel: new TechTreePanel(game) },
       { id: 'finance', icon: 'finance', label: 'Finanzen', title: 'Finanzen', panel: new FinancePanel(game) },
       { id: 'menu', icon: 'menu', label: 'Menü', title: 'Menü', panel: new MenuPanel(game, actions) },
@@ -91,7 +101,48 @@ export class Hud {
     });
     b.on('techCompleted', ({ id }) => this.notify(`Forschung abgeschlossen · ${getTech(id).name}`, 'good'));
     b.on('warning', ({ text }) => this.notify(text, 'warn'));
+    b.on('mission', (ev) => {
+      const m = ev.mission;
+      const def = getMissionType(m.type);
+      const body = getBody(m.target).name;
+      switch (ev.kind) {
+        case 'launched':
+          this.notify(`Start · ${m.name} → ${m.target === 'earth' ? 'Erdorbit' : body}`);
+          break;
+        case 'arrived': {
+          const where = m.site ? `${body}, ${getSite(m.site).name}` : body;
+          const text: Record<string, string> = {
+            earthOrbit: `${m.name} im Orbit`,
+            orbiter: `${m.name} umkreist ${body} – Kartierung läuft`,
+            flyby: `${m.name} fliegt an ${body} vorbei`,
+            lander: `${m.name} gelandet · ${where}`,
+            crewedLanding: `${m.name}: Crew gelandet · ${where}`,
+          };
+          this.notify(text[def.profile], 'good');
+          break;
+        }
+        case 'failed':
+          this.notify(`${m.name}: ${m.result}`, 'warn');
+          break;
+        case 'completed':
+          this.notify(`${m.name} beendet`);
+          break;
+        case 'returned':
+          this.notify(`${m.name}: ${m.result}`, 'good');
+          break;
+      }
+    });
+    b.on('milestone', (a) => {
+      const ms = getMilestone(a.id);
+      if (a.nationId === game.state.nationId) {
+        const place = a.rank === 0 ? 'als Erste' : `als ${a.rank + 1}.`;
+        this.notify(`Meilenstein ${place} · ${ms.name} · Haushalt +${fmt(a.budget * 100, 1)} %`, 'good');
+      } else {
+        this.notify(`${getNation(a.nationId).code} erreicht: ${ms.name}`);
+      }
+    });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('resize', () => this.updateInset());
 
     this.refreshSpeed();
     this.refreshAll();
@@ -99,6 +150,7 @@ export class Hud {
 
   setVisible(v: boolean): void {
     this.root.classList.toggle('hidden', !v);
+    this.updateInset();
   }
 
   private buildTopBar(): HTMLElement {
@@ -155,15 +207,34 @@ export class Hud {
     return dock;
   }
 
+  /** Fahrzeug in der Karte angetippt: Missionen öffnen und hervorheben. */
+  showMission(id: number): void {
+    this.missions.showMission(id);
+    if (this.openTab === 'missions') this.renderSheet();
+    else this.toggleTab('missions');
+  }
+
   private toggleTab(id: TabId | null): void {
+    if (this.openTab && this.openTab !== id) this.tabs.find((t) => t.id === this.openTab)?.panel.hide?.();
     this.openTab = id;
     this.sheet.classList.toggle('hidden', !id);
     // Der Forschungsbaum braucht die ganze Breite.
     this.sheet.classList.toggle('wide', id === 'research');
     this.root.classList.toggle('sheet-open', !!id);
     this.root.classList.toggle('wide-open', id === 'research');
+    // Beim Planen braucht die Karte den Platz rechts
+    this.root.classList.toggle('missions-open', id === 'missions');
     for (const [tid, b] of this.dockButtons) b.classList.toggle('active', tid === id);
     this.renderSheet();
+    this.updateInset();
+  }
+
+  /** Die Karte rückt ihre Bildmitte neben das offene Panel. */
+  private updateInset(): void {
+    requestAnimationFrame(() => {
+      const open = this.openTab && this.openTab !== 'research' && !this.root.classList.contains('hidden');
+      this.map.setInsetLeft(open ? Math.round(this.sheet.getBoundingClientRect().right) : 0);
+    });
   }
 
   /** Auf schmalen Bildschirmen (iPad hochkant) Panel schließen, damit die Infokarte sichtbar wird. */

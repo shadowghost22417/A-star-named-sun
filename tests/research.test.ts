@@ -67,10 +67,10 @@ describe('Warteschlange', () => {
   it('fügt fehlende Voraussetzungen automatisch in richtiger Reihenfolge hinzu', () => {
     const g = newGame();
     const path = researchPath(g.state, 'space_probe');
-    expect(path).toEqual(['orbital_rocket', 'satellite_bus', 'upper_stages', 'space_probe']);
+    expect(path).toEqual(['satellite_bus', 'upper_stages', 'space_probe']);
     enqueue(g.state, 'space_probe');
     expect(g.state.tech.queue).toEqual(path);
-    expect(techStatus(g.state, 'orbital_rocket')).toBe('active');
+    expect(techStatus(g.state, 'satellite_bus')).toBe('active');
     expect(techStatus(g.state, 'space_probe')).toBe('queued');
   });
 
@@ -78,19 +78,21 @@ describe('Warteschlange', () => {
     const g = newGame();
     enqueue(g.state, 'space_probe');
     dequeue(g.state, 'satellite_bus');
-    expect(g.state.tech.queue).toEqual(['orbital_rocket', 'upper_stages']);
+    expect(g.state.tech.queue).toEqual(['upper_stages']);
   });
 
   it('Punkte fließen in die Warteschlange, Überschuss in die nächste Technologie', () => {
     const g = newGame();
+    g.state.research = 0;
     enqueue(g.state, 'satellite_bus');
-    const c1 = techCost(getTech('orbital_rocket'), g.state.jd);
+    enqueue(g.state, 'upper_stages');
+    const c1 = techCost(getTech('satellite_bus'), g.state.jd);
     g.state.research = c1 + 5;
     const done = applyResearch(g.state);
-    expect(done).toEqual(['orbital_rocket']);
-    expect(g.state.tech.progress.satellite_bus).toBe(5);
+    expect(done).toEqual(['satellite_bus']);
+    expect(g.state.tech.progress.upper_stages).toBe(5);
     expect(g.state.research).toBe(0);
-    expect(techStatus(g.state, 'satellite_bus')).toBe('active');
+    expect(techStatus(g.state, 'upper_stages')).toBe('active');
   });
 
   it('läuft über die Monatsabrechnung und meldet Abschlüsse', () => {

@@ -1,0 +1,395 @@
+import type { Game } from '../core/game';
+import type { MissionState } from '../core/state';
+import { getBody } from '../data/bodies';
+import { MILESTONES } from '../data/milestones';
+import { getMissionType, MISSION_TYPES, needsSite, type MissionTypeId } from '../data/missions';
+import { getNation } from '../data/nations';
+import { getSite, SITE_PROPERTIES, sitesOf } from '../data/sites';
+import {
+  activeMissions, missionCost, missionProgress, missionUnlocked, planMission, surveyOf, unlockTech,
+} from '../sim/missions';
+import { firstsOf } from '../sim/milestones';
+import { isInterplanetary } from '../sim/transfer';
+import type { MapBridge } from './bridge';
+import { button, dateStamp, el, fmt, formatDuration, money } from './dom';
+import { icon, iconButton } from './icons';
+import type { Panel } from './panels';
+
+type Segment = 'missions' | 'milestones';
+
+interface Draft {
+  type: MissionTypeId;
+  target: string;
+  site: string | null;
+}
+
+const pct = (v: number) => `${fmt(v * 100)} %`;
+const signedPct = (v: number) => `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v) * 100)} %`;
+
+/** Missionen planen, verfolgen und den Wettlauf um Meilensteine ansehen. */
+export class MissionsPanel implements Panel {
+  readonly root = el('div', 'panel-body missions');
+  private segment: Segment = 'missions';
+  private draft: Draft | null = null;
+  private highlight: number | null = null;
+  private live = new Map<number, { bar: HTMLElement; label: HTMLElement }>();
+  private focusedKey = '';
+
+  constructor(private game: Game, private map: MapBridge) {}
+
+  /** Von außen: Mission hervorheben (Tipp auf ein Fahrzeug in der Karte). */
+  showMission(id: number): void {
+    this.leavePlanner();
+    this.segment = 'missions';
+    this.highlight = id;
+  }
+
+  hide(): void {
+    this.map.clearSites();
+    this.focusedKey = '';
+  }
+
+  render(): void {
+    this.live.clear();
+    const parts: HTMLElement[] = [];
+    if (this.draft) parts.push(...this.renderPlanner(this.draft));
+    else {
+      parts.push(this.renderSegments());
+      parts.push(...(this.segment === 'missions' ? this.renderOverview() : this.renderMilestones()));
+    }
+    this.root.replaceChildren(...parts);
+    if (this.highlight !== null) {
+      const row = this.root.querySelector<HTMLElement>(`[data-mission="${this.highlight}"]`);
+      row?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  tick(): void {
+    const s = this.game.state;
+    for (const m of s.missions) {
+      const v = this.live.get(m.id);
+      if (!v) continue;
+      const p = missionProgress(m, s.jd);
+      v.bar.style.width = `${p.k * 100}%`;
+      v.label.textContent = p.label;
+    }
+  }
+
+  // ---------------------------------------------------------------- Übersicht
+
+  private renderSegments(): HTMLElement {
+    const seg = el('div', 'segments');
+    const add = (id: Segment, label: string) => {
+      const b = button(label, `seg${this.segment === id ? ' active' : ''}`, () => {
+        this.segment = id;
+        this.render();
+      });
+      seg.append(b);
+    };
+    add('missions', 'Missionen');
+    add('milestones', 'Meilensteine');
+    return seg;
+  }
+
+  private renderOverview(): HTMLElement[] {
+    const s = this.game.state;
+    const out: HTMLElement[] = [];
+
+    const active = activeMissions(s);
+    if (active.length) {
+      out.push(el('h4', undefined, 'Laufend'));
+      const list = el('div', 'mission-list');
+      for (const m of active) list.append(this.missionRow(m));
+      out.push(list);
+    }
+
+    out.push(el('h4', undefined, 'Neue Mission'));
+    const types = el('div', 'type-list');
+    for (const def of MISSION_TYPES) {
+      const unlocked = missionUnlocked(s, def.id);
+      const b = button('', `type-row${unlocked ? '' : ' locked'}`, () => this.openPlanner(def.id));
+      const t = el('span', 'type-text');
+      t.append(el('b', undefined, def.name));
+      t.append(el('span', 'muted', unlocked
+        ? `ab ${money(missionCost(s, def, def.targets[0]), 0)} · ${def.crewed ? 'bemannt' : 'unbemannt'}`
+        : `Benötigt ${unlockTech(def.unlock).name}`));
+      b.append(icon(def.crewed ? 'astronauts' : 'launchpad'), t, icon('arrowRight'));
+      types.append(b);
+    }
+    out.push(types);
+
+    const done = s.missions.filter((m) => m.phase === 'done' || m.phase === 'failed').slice(-8).reverse();
+    if (done.length) {
+      out.push(el('h4', undefined, 'Archiv'));
+      const list = el('div', 'archive');
+      for (const m of done) {
+        const r = el('div', `ledger-row${m.phase === 'failed' ? ' failed' : ''}`);
+        r.dataset.mission = String(m.id);
+        r.append(el('span', undefined, `${m.name} · ${getBody(m.target).name}`), el('span', undefined, m.result ?? ''));
+        list.append(r);
+      }
+      out.push(list);
+    }
+    return out;
+  }
+
+  private missionRow(m: MissionState): HTMLElement {
+    const s = this.game.state;
+    const def = getMissionType(m.type);
+    const row = el('div', `mission-row${m.id === this.highlight ? ' highlight' : ''}`);
+    row.dataset.mission = String(m.id);
+
+    const head = el('div', 'mission-head');
+    const titles = el('div', 'mission-titles');
+    const where = m.site ? `${getBody(m.target).name} · ${getSite(m.site).name}` : getBody(m.target).name;
+    titles.append(el('b', undefined, m.name), el('span', 'muted', `${def.name} → ${where}`));
+    head.append(icon(def.crewed ? 'astronauts' : 'launchpad'), titles);
+    if (m.phase !== 'preparing') {
+      head.append(iconButton('follow', 'Verfolgen', 'icon-btn', () => this.map.followMission(m.id)));
+    }
+    row.append(head);
+
+    const p = missionProgress(m, s.jd);
+    const meta = el('div', 'build-meta');
+    const label = el('span', undefined, p.label);
+    meta.append(label);
+    if (m.phase === 'preparing') meta.append(el('span', undefined, `Start ${dateStamp(m.launchJd)}`));
+    if (m.phase === 'transfer' && m.target !== 'earth') meta.append(el('span', undefined, `Ankunft ${dateStamp(m.arriveJd)}`));
+    if (m.phase === 'operating') meta.append(el('span', undefined, `bis ${dateStamp(m.endJd)}`));
+    if (m.phase === 'return' && m.returnJd) meta.append(el('span', undefined, `Landung ${dateStamp(m.returnJd)}`));
+    meta.append(el('span', undefined, `Chance ${pct(m.chance)}`));
+    row.append(meta);
+
+    const track = el('div', 'progress');
+    const bar = el('div', 'bar');
+    bar.style.width = `${p.k * 100}%`;
+    track.append(bar);
+    row.append(track);
+    this.live.set(m.id, { bar, label });
+
+    if (m.phase === 'preparing') {
+      row.append(button('Montage abbrechen (50 % zurück)', 'small', () => this.game.cancelMission(m.id)));
+    }
+    return row;
+  }
+
+  // ---------------------------------------------------------------- Planung
+
+  private openPlanner(type: MissionTypeId): void {
+    const def = getMissionType(type);
+    this.draft = { type, target: def.targets[0], site: null };
+    this.highlight = null;
+    this.render();
+  }
+
+  private leavePlanner(): void {
+    this.draft = null;
+    this.map.clearSites();
+    this.focusedKey = '';
+  }
+
+  private setTarget(target: string): void {
+    if (!this.draft) return;
+    this.draft.target = target;
+    this.draft.site = null;
+    this.render();
+  }
+
+  private setSite(site: string): void {
+    if (!this.draft) return;
+    this.draft.site = site;
+    this.render();
+  }
+
+  private renderPlanner(d: Draft): HTMLElement[] {
+    const s = this.game.state;
+    const def = getMissionType(d.type);
+    const plan = planMission(s, d.type, d.target, d.site);
+    const out: HTMLElement[] = [];
+
+    const back = button('', 'back-btn', () => {
+      this.leavePlanner();
+      this.render();
+    });
+    back.append(icon('back'), el('span', undefined, 'Missionen'));
+    out.push(back);
+
+    const head = el('div', 'planner-head');
+    head.append(el('span', 'label', def.crewed ? 'Bemannt' : 'Unbemannt'), el('h3', undefined, def.name));
+    out.push(head, el('p', 'desc', def.description));
+
+    // Ziel
+    if (def.targets.length > 1) {
+      out.push(el('h4', undefined, 'Ziel'));
+      const chips = el('div', 'chips');
+      for (const t of def.targets) {
+        const c = button('', `chip target-chip${t === d.target ? ' active' : ''}`, () => this.setTarget(t));
+        c.append(el('span', undefined, getBody(t).name));
+        const sv = surveyOf(s, t);
+        if (sv > 0) c.append(el('span', 'chip-sub', `${fmt(sv * 100)} %`));
+        chips.append(c);
+      }
+      out.push(chips);
+    }
+
+    // Landestelle
+    if (needsSite(def)) {
+      const known = surveyOf(s, d.target) >= 1;
+      out.push(el('h4', undefined, 'Landestelle'));
+      if (!known) {
+        out.push(el('p', 'muted small', `${getBody(d.target).name} ist erst zu ${fmt(surveyOf(s, d.target) * 100)} % erkundet. Die Werte der Landestellen sind geschätzt.`));
+      }
+      const list = el('div', 'site-list');
+      for (const site of sitesOf(d.target)) {
+        const sel = site.id === d.site;
+        const b = button('', `site-row${sel ? ' active' : ''}`, () => this.setSite(site.id));
+        const name = el('span', 'site-name');
+        name.append(el('b', undefined, site.name));
+        b.append(name);
+        const props = el('span', 'site-props');
+        for (const p of SITE_PROPERTIES) {
+          const v = site.props[p.id];
+          const cell = el('span', 'prop');
+          cell.title = p.name;
+          cell.append(el('span', 'prop-name', p.name));
+          const meter = el('span', `meter${known ? '' : ' unknown'}`);
+          const fill = el('i');
+          // Ohne Erkundung grob gerundet anzeigen
+          const shown = known ? v : Math.round(v * 2) / 2;
+          fill.style.width = `${Math.max(4, shown * 100)}%`;
+          if ((p.good === 'low' && v >= 0.6) || (p.good === 'high' && v >= 0.6)) meter.classList.add(p.good === 'low' ? 'bad' : 'good');
+          meter.append(fill);
+          cell.append(meter);
+          props.append(cell);
+        }
+        b.append(props);
+        if (sel) b.append(el('span', 'site-note', site.note));
+        list.append(b);
+      }
+      out.push(list);
+      this.syncSites(d);
+    } else {
+      this.map.clearSites();
+      this.focusedKey = '';
+    }
+
+    // Zeitplan & Risiko
+    out.push(el('h4', undefined, 'Plan'));
+    const dl = el('dl', 'plan');
+    const row = (k: string, v: string) => dl.append(el('dt', undefined, k), el('dd', undefined, v));
+    row('Kosten', money(plan.cost));
+    row('Montage', formatDuration(plan.prepDays));
+    row('Start', dateStamp(plan.launchJd));
+    if (plan.travelDays > 0) {
+      row('Flugzeit', formatDuration(plan.travelDays));
+      row('Ankunft', dateStamp(plan.arriveJd));
+    }
+    row('Einsatz', formatDuration(def.operatingDays));
+    row('Erfolgschance', pct(plan.chance));
+    out.push(dl);
+    if (isInterplanetary(d.target)) {
+      const wait = plan.launchJd - plan.readyJd;
+      out.push(el('p', 'muted small', wait > 1
+        ? `Nächstes Startfenster zu ${getBody(d.target).name}: ${dateStamp(plan.launchJd)} – die Rakete wartet ${formatDuration(wait)}.`
+        : `Startfenster zu ${getBody(d.target).name} ist offen.`));
+    }
+
+    const factors = el('div', 'factors');
+    for (const f of plan.factors) {
+      const r = el('div', 'ledger-row');
+      r.append(el('span', undefined, f.label), el('span', f.value < 0 ? 'neg' : 'pos', signedPct(f.value)));
+      factors.append(r);
+    }
+    out.push(factors);
+
+    // Belohnung und Meilenstein
+    const reward = el('p', 'muted small', `Bei Erfolg: +${def.reward.prestige} Prestige, +${def.reward.research} Forschung${def.monthlyResearch ? `, +${def.monthlyResearch} Forschung/Monat im Einsatz` : ''}.`);
+    out.push(reward);
+    const ms = MILESTONES.find((m) => m.mission === d.type && (!m.target || m.target === d.target) && !(s.milestones[m.id] ?? []).some((e) => e.nationId === s.nationId));
+    if (ms) {
+      const by = s.milestones[ms.id] ?? [];
+      const box = el('div', 'milestone-hint');
+      box.append(icon('milestone'));
+      const t = el('span');
+      t.textContent = by.length
+        ? `${ms.name}: bereits von ${getNation(by[0].nationId).code} erreicht – du wärst ${by.length + 1}. (${by.length === 1 ? 'halbe' : 'kleine'} Belohnung)`
+        : `${ms.name}: noch frei! +${ms.prestige} Prestige, +${fmt(ms.budget * 100)} % Haushalt dauerhaft`;
+      box.append(t);
+      out.push(box);
+    }
+
+    if (plan.skipsSurvey) {
+      out.push(el('div', 'warn-box', `Autoritäre Führung: Der Flug darf ohne vollständige Erkundung starten. Gelände und Gefahren sind unbekannt – das Risiko ist deutlich höher, eine verlorene Crew kostet viel Prestige.`));
+    }
+    if (plan.blockers.length) {
+      const box = el('div', 'warn-box');
+      for (const b of plan.blockers) box.append(el('div', undefined, b.text));
+      out.push(box);
+    }
+
+    const go = button(`Mission beauftragen · ${money(plan.cost)}`, 'primary wide order', () => {
+      const id = this.game.orderMission(d.type, d.target, d.site);
+      if (id === null) return;
+      this.leavePlanner();
+      this.highlight = id;
+      this.render();
+    });
+    go.disabled = plan.blockers.length > 0;
+    out.push(go);
+    return out;
+  }
+
+  /** Landestellen auf der Karte anzeigen und den Körper heranholen. */
+  private syncSites(d: Draft): void {
+    const markers = sitesOf(d.target).map((x) => ({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, selected: x.id === d.site }));
+    this.map.showSites(d.target, markers, (id) => this.setSite(id));
+    const key = `${d.type}:${d.target}`;
+    if (key !== this.focusedKey) {
+      this.focusedKey = key;
+      this.map.focusBody(d.target, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- Meilensteine
+
+  private renderMilestones(): HTMLElement[] {
+    const s = this.game.state;
+    const out: HTMLElement[] = [];
+    const nations = [s.nationId!, ...s.rivals.map((r) => r.nationId)];
+
+    const score = el('div', 'score');
+    for (const n of nations) {
+      const c = el('div', `score-item${n === s.nationId ? ' me' : ''}`);
+      c.append(el('span', 'code', getNation(n).code), el('span', 'num', String(firstsOf(s, n))));
+      score.append(c);
+    }
+    out.push(el('p', 'muted small', 'Erstleistungen je Nation. Wer zuerst kommt, erhält volles Prestige und eine dauerhafte Haushaltserhöhung, der Zweite die Hälfte.'), score);
+
+    if (s.budgetBonus > 0) {
+      out.push(el('p', 'small', `Dein Haushalt ist durch Meilensteine dauerhaft um ${fmt(s.budgetBonus * 100, 1)} % gestiegen.`));
+    }
+
+    const list = el('div', 'milestone-list');
+    for (const m of MILESTONES) {
+      const by = s.milestones[m.id] ?? [];
+      const mine = by.findIndex((e) => e.nationId === s.nationId);
+      const row = el('div', `milestone-row${by.length ? ' reached' : ''}${mine === 0 ? ' first' : ''}`);
+      const head = el('div', 'milestone-head');
+      head.append(el('b', undefined, m.name), el('span', 'label', String(Math.floor(m.year))));
+      row.append(head);
+      const who = el('div', 'achievers');
+      if (!by.length) {
+        who.append(el('span', 'muted', `Offen · +${m.prestige} Prestige, +${fmt(m.budget * 100)} % Haushalt`));
+      }
+      by.forEach((e, i) => {
+        const c = el('span', `achiever${e.nationId === s.nationId ? ' me' : ''}`);
+        c.append(el('span', 'rank', `${i + 1}.`), el('span', 'code', getNation(e.nationId).code), el('span', undefined, dateStamp(e.jd)));
+        who.append(c);
+      });
+      row.append(who);
+      list.append(row);
+    }
+    out.push(list);
+    return out;
+  }
+}

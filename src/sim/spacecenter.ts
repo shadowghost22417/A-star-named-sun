@@ -4,6 +4,10 @@ import { getNation } from '../data/nations';
 import type { TechDef } from '../data/techs';
 import { createTechState } from '../core/state';
 import { missingTechForFacility, techModifiers } from './research';
+import { planRivals } from './milestones';
+
+/** Vorarbeiten aus der Zeit vor Spielbeginn */
+export const START_RESEARCH = 60;
 
 export type BuildBlocker = 'maxLevel' | 'building' | 'hqLevel' | 'tech' | 'funds' | 'noNation';
 
@@ -71,8 +75,15 @@ export function applyNation(state: GameState, nationId: string): void {
   state.nationId = nationId;
   state.funds = n.startFunds;
   state.prestige = 0;
-  state.research = 0;
+  state.research = START_RESEARCH;
   for (const f of FACILITIES) state.facilities[f.id] = { level: STARTING_LEVELS[f.id], building: null };
   state.tech = createTechState();
   state.finance = { lastReport: null, history: [n.startFunds], debtMonths: 0 };
+  state.missions = [];
+  state.nextMissionId = 1;
+  state.surveyed = { earth: 1 };
+  state.missionStats = {};
+  state.milestones = {};
+  state.budgetBonus = 0;
+  planRivals(state);
 }

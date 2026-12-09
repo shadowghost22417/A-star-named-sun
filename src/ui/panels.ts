@@ -13,6 +13,8 @@ export interface Panel {
   readonly root: HTMLElement;
   render(): void;
   tick?(): void;
+  /** Panel wird geschlossen oder durch ein anderes ersetzt */
+  hide?(): void;
 }
 
 const KIND_DE: Record<BodyDef['kind'], string> = { star: 'Stern', planet: 'Planet', dwarf: 'Zwergplanet', moon: 'Mond' };
