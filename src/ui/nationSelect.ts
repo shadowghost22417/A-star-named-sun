@@ -66,13 +66,18 @@ export class NationSelect {
       ['Baukosten', pct(n.constructionCost)],
       ['Forschung', pct(n.research)],
       ['Startkosten', pct(launchCostFactor(n.site.lat))],
+      ['Führung', n.authoritarian ? 'Autoritär' : 'Demokratisch'],
     ];
     const dl = el('dl');
     for (const [k, v] of stats) dl.append(el('dt', undefined, k), el('dd', undefined, v));
 
     const go = button('', 'primary big', () => this.confirm());
     go.append(el('span', undefined, 'Programm starten'), icon('arrowRight'));
-    this.card.replaceChildren(head, el('p', 'perk', n.perk), dl, go);
+    const parts: HTMLElement[] = [head, el('p', 'perk', n.perk), dl];
+    if (n.authoritarian) {
+      parts.push(el('p', 'perk small', 'Autoritäre Führung: Bemannte Flüge dürfen ohne vorherige Erkundung starten – mit deutlich höherem Risiko.'));
+    }
+    this.card.replaceChildren(...parts, go);
   }
 
   private confirm(): void {

@@ -71,8 +71,8 @@ export const FACILITIES: FacilityDef[] = [
     description: 'Verfolgt Missionen und empfängt Daten. Nötig für Flüge über den Erdorbit hinaus.',
     levels: [
       { cost: 30, days: 90, upkeep: 1, research: 2, effect: 'Erdorbit-Missionen, +2 Forschung/Monat' },
-      { cost: 110, days: 240, upkeep: 3, research: 5, effect: 'Mond-Missionen, +5 Forschung/Monat' },
-      { cost: 300, days: 365, upkeep: 6, research: 10, effect: 'Planeten-Missionen, +10 Forschung/Monat' },
+      { cost: 110, days: 240, upkeep: 3, research: 5, effect: 'Mond- und Planetenmissionen, +5 Forschung/Monat' },
+      { cost: 300, days: 365, upkeep: 6, research: 10, effect: 'Äußere Planeten, +10 Forschung/Monat' },
     ],
   },
   {

@@ -121,6 +121,7 @@ describe('Raumfahrtzentrum', () => {
   it('Forschung sammelt sich monatlich, Nationsbonus wirkt', () => {
     const g = newGame('europe');
     g.state.facilities.lab.level = 1;
+    g.state.research = 0;
     run(g, 31);
     expect(g.state.research).toBeCloseTo(8 * 1.25, 6);
   });

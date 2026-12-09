@@ -1,6 +1,7 @@
 import { START_JD } from './calendar';
 import { STARTING_LEVELS, type FacilityId } from '../data/facilities';
 import { startingTechs } from '../sim/research';
+import type { MissionTypeId } from '../data/missions';
 
 export type SpeedLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -32,6 +33,44 @@ export function createTechState(): TechState {
   return { researched: startingTechs(), queue: [], progress: {} };
 }
 
+export type MissionPhase = 'preparing' | 'transfer' | 'operating' | 'return' | 'done' | 'failed';
+
+export interface MissionState {
+  id: number;
+  type: MissionTypeId;
+  target: string;
+  site?: string;
+  name: string;
+  phase: MissionPhase;
+  orderJd: number;
+  /** Ende der Montage */
+  readyJd: number;
+  launchJd: number;
+  arriveJd: number;
+  /** Ende des Einsatzes am Ziel */
+  endJd: number;
+  /** Landung auf der Erde (nur bemannte Landungen) */
+  returnJd?: number;
+  /** Erfolgswahrscheinlichkeit bei Auftrag */
+  chance: number;
+  /** Bei Start ausgewürfelt: wann die Mission scheitert (oder nie) */
+  failAt?: 'launch' | 'arrival' | null;
+  /** Erkundungsstand des Ziels bei Ankunft (für schrittweise Kartierung) */
+  surveyBase?: number;
+  result?: string;
+}
+
+export interface MilestoneEntry {
+  nationId: string;
+  jd: number;
+}
+
+export interface RivalState {
+  nationId: string;
+  /** Geplantes Datum je Meilenstein (JD) */
+  schedule: Record<string, number>;
+}
+
 /** Kompletter, serialisierbarer Spielzustand. Wächst mit jedem Meilenstein. */
 export interface GameState {
   version: number;
@@ -58,9 +97,22 @@ export interface GameState {
     /** Aufeinanderfolgende Monate mit negativem Kontostand */
     debtMonths: number;
   };
+  missions: MissionState[];
+  nextMissionId: number;
+  /** Erkundungsstand je Himmelskörper (0–1) */
+  surveyed: Record<string, number>;
+  /** Erfolgreiche Missionen je Typ (Erfahrung) */
+  missionStats: Record<string, number>;
+  /** Wer hat welchen Meilenstein wann erreicht – in Reihenfolge */
+  milestones: Record<string, MilestoneEntry[]>;
+  rivals: RivalState[];
+  /** Dauerhafte Haushaltserhöhung aus Meilensteinen (0,1 = +10 %) */
+  budgetBonus: number;
+  /** Zustand des Zufallsgenerators (deterministisch, speicherbar) */
+  seed: number;
 }
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;
@@ -80,5 +132,13 @@ export function createInitialState(): GameState {
     facilities,
     tech: createTechState(),
     finance: { lastReport: null, history: [], debtMonths: 0 },
+    missions: [],
+    nextMissionId: 1,
+    surveyed: { earth: 1 },
+    missionStats: {},
+    milestones: {},
+    rivals: [],
+    budgetBonus: 0,
+    seed: 0x5eed1957,
   };
 }

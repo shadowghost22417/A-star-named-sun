@@ -23,7 +23,13 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   weiches Zeit-Gating (früher forschen kostet mehr: Basis × (1 + 0,15 × Jahre zu früh)²),
   Warteschlange mit automatischen Voraussetzungen, Boni auf Forschung, Haushalt, Bau und Unterhalt,
   Anlagenstufen benötigen passende Technologien
-- Als Nächstes: **M4 – Missionen & Meilenstein-Wettlauf**
+- **M4 – Missionen & Meilenstein-Wettlauf** ✅ 8 Missionstypen (Satellit, Mondsonde, bemannter Orbit,
+  Planetensonde, Kopplung, Landesonde, Mondlandung, Raumstation); Montage, Startfenster und
+  Hohmann-Transfers; Raumfahrzeuge fliegen sichtbar auf der Karte zu ihrem Ziel; Erkundung vor
+  bemannten Flügen (autoritäre Nationen dürfen ohne, mit höherem Risiko); 15 Landestellen auf
+  Mond, Mars und Venus mit eigenen Eigenschaften; 14 Meilensteine mit Prestige und dauerhafter
+  Haushaltserhöhung; drei andere Nationen im Wettlauf
+- Als Nächstes: **M5 – Außenposten-Bau**
 
 ## Entwicklung
 

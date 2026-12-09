@@ -24,6 +24,11 @@ export interface NationDef {
   constructionCost: number;
   upkeep: number;
   research: number;
+  /**
+   * Autoritäre Führung: bemannte Missionen dürfen ohne vorherige Erkundung starten –
+   * mit deutlich höherem Risiko.
+   */
+  authoritarian?: boolean;
   /** Text der Besonderheit für die Auswahl */
   perk: string;
 }
@@ -49,7 +54,7 @@ export const NATIONS: NationDef[] = [
     view: { lat: 52, lon: 68 },
     countries: ['643', '804', '112', '398', '860', '417', '762', '795', '031', '268', '051', '428', '440', '233', '498'],
     startFunds: 260, monthlyBudget: 34, budgetGrowth: 0.025,
-    constructionCost: 0.8, upkeep: 0.9, research: 1.05,
+    constructionCost: 0.8, upkeep: 0.9, research: 1.05, authoritarian: true,
     perk: 'Gewaltige Industrie: Bauen ist 20 % günstiger. Startplatz liegt weit im Norden.',
   },
   {
@@ -67,7 +72,7 @@ export const NATIONS: NationDef[] = [
     view: { lat: 34, lon: 103 },
     countries: ['156'],
     startFunds: 60, monthlyBudget: 10, budgetGrowth: 0.065,
-    constructionCost: 0.5, upkeep: 0.55, research: 0.9,
+    constructionCost: 0.5, upkeep: 0.55, research: 0.9, authoritarian: true,
     perk: 'Kleiner Start, aber das schnellste Haushaltswachstum (+6,5 % pro Jahr).',
   },
   {

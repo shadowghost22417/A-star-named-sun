@@ -5,7 +5,31 @@ import { BODIES, getBody, type BodyDef } from '../data/bodies';
 import { orbitalPeriodDays, positionFromElements } from '../sim/orbits';
 import { getNation } from '../data/nations';
 import { latLonToVector, makeEarthTexture } from './earthTexture';
-import { compressAu, displayPosition, displayRadius, eclipticToThree, moonDisplayDistance } from './scale';
+import { bodyRotationY, compressAu, displayPosition, displayRadius, eclipticToThree, moonDisplayDistance } from './scale';
+import type { GameState, MissionState } from '../core/state';
+import { getMissionType } from '../data/missions';
+import { getSite } from '../data/sites';
+import { hasTransferLine, launchSitePosition, missionPosition, transferLine } from './missionPath';
+
+interface MissionVisual {
+  sprite: THREE.Sprite;
+  label: CSS2DObject;
+  line?: THREE.Line;
+  /** Echtzeit-Start der Aufstiegsanimation */
+  ascentStart?: number;
+  phase: string;
+}
+
+export interface SiteMarker {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  selected: boolean;
+}
+
+/** Dauer der Aufstiegsanimation in Echtzeit (ms) */
+const ASCENT_MS = 2600;
 
 interface BodyVisual {
   def: BodyDef;
@@ -31,11 +55,21 @@ export class SystemView {
   private selectionRing: THREE.Mesh;
   private tmp = new THREE.Vector3();
   private lastTarget = new THREE.Vector3();
-  private flight: { from: THREE.Vector3; dist: number; t: number } | null = null;
+  private flight: { from: THREE.Vector3; dist: number; t: number; dir?: THREE.Vector3 } | null = null;
   private siteMarker: THREE.Group | null = null;
+  private missionVis = new Map<number, MissionVisual>();
+  private landed = new Map<number, THREE.Object3D>();
+  private missionTex = makeCraftTexture();
+  private followMission: number | null = null;
+  private missions: MissionState[] = [];
+  private nationId: string | null = null;
+  private sites: { body: string; objs: CSS2DObject[] } | null = null;
+  private insetLeft = 0;
 
   /** Wird bei Klick auf einen Körper aufgerufen. */
   onSelect: (id: string | null) => void = () => {};
+  /** Klick auf ein Raumfahrzeug */
+  onMissionPick: (id: number) => void = () => {};
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -226,6 +260,7 @@ export class SystemView {
     const mat = earth.mesh.material as THREE.MeshStandardMaterial;
     mat.map?.dispose();
     const nation = nationId ? getNation(nationId) : null;
+    this.nationId = nationId;
     const highlight = new Map<string, number>();
     if (nation) for (const c of nation.countries) highlight.set(c, 0xd8d4ca);
     mat.map = makeEarthTexture({ width: 1024, highlight, palette: 'natural' });
@@ -252,12 +287,28 @@ export class SystemView {
   }
 
   /** Kamera folgt einem Körper und fliegt sanft heran. */
-  focus(id: string | null): void {
+  focus(id: string | null, close = false): void {
     this.followId = id;
+    this.followMission = null;
     if (!id) return;
     const r = displayRadius(getBody(id));
-    const dist = getBody(id).kind === 'star' ? 220 : Math.max(r * 10, 8);
-    this.flight = { from: this.controls.target.clone(), dist, t: 0 };
+    const dist = getBody(id).kind === 'star' ? 220 : close ? Math.max(r * 4.6, 3) : Math.max(r * 10, 8);
+    this.flight = { from: this.controls.target.clone(), dist, t: 0, dir: close ? this.siteDirection(id) : undefined };
+  }
+
+  /** Kamera folgt einem Raumfahrzeug. */
+  followCraft(id: number): void {
+    this.followMission = id;
+    this.followId = null;
+    // weit genug weg, um Start- und Zielkörper samt Flugbahn zu sehen
+    this.flight = { from: this.controls.target.clone(), dist: 45, t: 0 };
+  }
+
+  /** Linker Bildschirmbereich ist vom Panel verdeckt: Bildmitte in den freien Bereich schieben. */
+  setInsetLeft(px: number): void {
+    if (px === this.insetLeft) return;
+    this.insetLeft = px;
+    this.resize();
   }
 
   private resize(): void {
@@ -266,6 +317,8 @@ export class SystemView {
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
+    if (this.insetLeft > 0) this.camera.setViewOffset(w, h, -this.insetLeft / 2, 0, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -273,18 +326,30 @@ export class SystemView {
   render(jd: number, dtSeconds: number): void {
     for (const v of this.visuals.values()) {
       displayPosition(v.def.id, jd, v.group.position);
+      v.group.rotation.y = bodyRotationY(v.def.id, jd);
       if (v.moonOrbit) displayPosition(v.def.parent!, jd, v.moonOrbit.position);
     }
+    this.updateMissions(jd, performance.now());
     this.updateCamera(jd, dtSeconds);
     this.updateLabelsAndRing();
+    this.updateSiteVisibility();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
   }
 
   private updateCamera(jd: number, dt: number): void {
-    if (!this.followId) return;
-    const target = displayPosition(this.followId, jd, this.tmp);
+    let target: THREE.Vector3;
+    if (this.followMission !== null) {
+      const v = this.missionVis.get(this.followMission);
+      if (!v || !v.sprite.visible) {
+        this.followMission = null;
+        return;
+      }
+      target = this.tmp.copy(v.sprite.position);
+    } else if (this.followId) {
+      target = displayPosition(this.followId, jd, this.tmp);
+    } else return;
     if (this.flight) {
       const f = this.flight;
       f.t = Math.min(1, f.t + dt * 1.6);
@@ -293,6 +358,8 @@ export class SystemView {
       // Kamera-Offset beibehalten, aber Abstand zum Ziel angleichen.
       const offset = this.camera.position.clone().sub(this.controls.target);
       const len = offset.length();
+      // Beim Planen einer Landung zu den Landestellen herumschwenken
+      if (f.dir) offset.normalize().lerp(f.dir, Math.min(1, dt * 3)).normalize().multiplyScalar(len);
       offset.setLength(len + (f.dist - len) * Math.min(1, dt * 4));
       this.controls.target.copy(newTarget);
       this.camera.position.copy(newTarget).add(offset);
@@ -326,4 +393,212 @@ export class SystemView {
       this.selectionRing.quaternion.copy(this.camera.quaternion);
     }
   }
+  // ------------------------------------------------------------------ Raumfahrzeuge
+
+  /** Missionen aus dem Spielstand übernehmen (pro Frame, billig). */
+  syncMissions(state: GameState): void {
+    this.missions = state.missions;
+  }
+
+  private updateMissions(jd: number, now: number): void {
+    const seen = new Set<number>();
+    for (const m of this.missions) {
+      const def = getMissionType(m.type);
+      // Gelandete Sonden/Crews hinterlassen eine Markierung
+      if (m.phase === 'done' && m.site && (def.profile === 'lander' || def.profile === 'crewedLanding')) {
+        this.ensureLanded(m);
+      }
+      const pos = new THREE.Vector3();
+      const at = missionPosition(m, jd, now, pos);
+      if (!at) continue;
+      seen.add(m.id);
+      let v = this.missionVis.get(m.id);
+      if (!v) {
+        v = this.createMissionVisual(m);
+        // Frisch gestartet: Aufstieg vom Startplatz zeigen
+        if (m.phase === 'transfer' && jd - m.launchJd < 3) v.ascentStart = now;
+        this.missionVis.set(m.id, v);
+      }
+      if (v.phase !== m.phase) {
+        v.phase = m.phase;
+        this.updateTransferLine(m, v);
+      }
+      if (v.ascentStart !== undefined && this.nationId) {
+        const k = (now - v.ascentStart) / ASCENT_MS;
+        if (k >= 1) v.ascentStart = undefined;
+        else {
+          const site = launchSitePosition(this.nationId, jd, new THREE.Vector3());
+          const center = displayPosition('earth', jd, new THREE.Vector3());
+          const normal = site.clone().sub(center).normalize();
+          const r = displayRadius(getBody('earth'));
+          const up = site.addScaledVector(normal, r * 1.6 * k * k);
+          pos.copy(up.lerp(pos, Math.max(0, (k - 0.6) / 0.4)));
+        }
+      }
+      v.sprite.position.copy(pos);
+      v.sprite.visible = true;
+      v.label.visible = true;
+    }
+    for (const [id, v] of this.missionVis) {
+      if (seen.has(id)) continue;
+      this.scene.remove(v.sprite);
+      v.label.element.remove();
+      if (v.line) {
+        this.scene.remove(v.line);
+        v.line.geometry.dispose();
+      }
+      this.missionVis.delete(id);
+    }
+    // Markierungen gelöschter Missionen (neues Spiel) entfernen
+    for (const [id, obj] of this.landed) {
+      if (!this.missions.some((m) => m.id === id)) {
+        obj.parent?.remove(obj);
+        this.landed.delete(id);
+      }
+    }
+  }
+
+  private createMissionVisual(m: MissionState): MissionVisual {
+    const def = getMissionType(m.type);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.missionTex, depthTest: false, transparent: true, sizeAttenuation: false }),
+    );
+    sprite.scale.setScalar(def.crewed ? 0.026 : 0.02);
+    sprite.renderOrder = 10;
+    const el = document.createElement('div');
+    el.className = `craft-label${def.crewed ? ' crewed' : ''}`;
+    el.textContent = m.name;
+    el.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      this.onMissionPick(m.id);
+    });
+    const label = new CSS2DObject(el);
+    label.center.set(-0.15, 0.5);
+    sprite.add(label);
+    this.scene.add(sprite);
+    return { sprite, label, phase: '' };
+  }
+
+  private updateTransferLine(m: MissionState, v: MissionVisual): void {
+    if (v.line) {
+      this.scene.remove(v.line);
+      v.line.geometry.dispose();
+      v.line = undefined;
+    }
+    if (!hasTransferLine(m)) return;
+    const geo = new THREE.BufferGeometry().setFromPoints(transferLine(m));
+    const line = new THREE.Line(
+      geo,
+      new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, dashSize: 0.8, gapSize: 0.6 }),
+    );
+    line.computeLineDistances();
+    this.scene.add(line);
+    v.line = line;
+  }
+
+  private ensureLanded(m: MissionState): void {
+    if (this.landed.has(m.id) || !m.site) return;
+    const body = this.visuals.get(m.target);
+    if (!body) return;
+    const s = getSite(m.site);
+    const r = displayRadius(body.def);
+    const g = new THREE.Group();
+    const pin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    pin.position.y = 0.11;
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.06), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    flag.position.set(0.05, 0.19, 0);
+    g.add(pin, flag);
+    g.position.copy(latLonToVector(s.lat, s.lon, r));
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), g.position.clone().normalize());
+    body.group.add(g);
+    this.landed.set(m.id, g);
+  }
+
+  // ------------------------------------------------------------------ Landestellen
+
+  /** Landestellen auf einem Körper anzeigen; Tippen wählt eine Stelle. */
+  showSites(bodyId: string, markers: SiteMarker[], onPick: (id: string) => void): void {
+    this.clearSites();
+    const body = this.visuals.get(bodyId);
+    if (!body) return;
+    const r = displayRadius(body.def);
+    const objs: CSS2DObject[] = [];
+    for (const mk of markers) {
+      const el = document.createElement('div');
+      el.className = `site-marker${mk.selected ? ' selected' : ''}`;
+      el.append(document.createElement('i'));
+      const name = document.createElement('span');
+      name.textContent = mk.name;
+      el.append(name);
+      el.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        onPick(mk.id);
+      });
+      const obj = new CSS2DObject(el);
+      obj.position.copy(latLonToVector(mk.lat, mk.lon, r));
+      obj.center.set(0.5, 0.5);
+      body.group.add(obj);
+      objs.push(obj);
+    }
+    this.sites = { body: bodyId, objs };
+  }
+
+  /** Mittlere Blickrichtung auf die angezeigten Landestellen (Weltkoordinaten). */
+  private siteDirection(bodyId: string): THREE.Vector3 | undefined {
+    if (!this.sites || this.sites.body !== bodyId || !this.sites.objs.length) return undefined;
+    const body = this.visuals.get(bodyId)!;
+    const sum = new THREE.Vector3();
+    for (const o of this.sites.objs) sum.add(o.position.clone().normalize());
+    if (sum.lengthSq() < 1e-6) return undefined;
+    sum.normalize().applyQuaternion(body.group.quaternion);
+    // etwas von oben, damit die Stellen nicht am Rand kleben
+    return sum.add(new THREE.Vector3(0, 0.1, 0)).normalize();
+  }
+
+  clearSites(): void {
+    if (!this.sites) return;
+    for (const o of this.sites.objs) {
+      o.parent?.remove(o);
+      o.element.remove();
+    }
+    this.sites = null;
+  }
+
+  /** Stellen auf der Rückseite des Körpers ausblenden. */
+  private updateSiteVisibility(): void {
+    if (!this.sites) return;
+    const body = this.visuals.get(this.sites.body)!;
+    const w = new THREE.Vector3();
+    for (const o of this.sites.objs) {
+      o.getWorldPosition(w);
+      const normal = o.position.clone().normalize().applyQuaternion(body.group.quaternion);
+      o.visible = normal.dot(this.camera.position.clone().sub(w)) > 0;
+    }
+  }
+}
+
+/** Kleines Raute-Symbol für Raumfahrzeuge. */
+function makeCraftTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(32, 6);
+  ctx.lineTo(58, 32);
+  ctx.lineTo(32, 58);
+  ctx.lineTo(6, 32);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(32, 32, 7, 0, Math.PI * 2);
+  ctx.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

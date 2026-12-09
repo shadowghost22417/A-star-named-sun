@@ -37,7 +37,7 @@ export interface TechModifiers {
 /** Spätere Spielinhalte, die eine Technologie freischaltet (Missionen ab M4, Außenposten ab M5). */
 export type Unlock =
   | 'mission:satellite' | 'mission:lunar_probe' | 'mission:crewed_orbit' | 'mission:planetary_probe'
-  | 'mission:docking' | 'mission:moon_landing' | 'mission:station' | 'outpost:modules';
+  | 'mission:docking' | 'mission:lander' | 'mission:moon_landing' | 'mission:station' | 'outpost:modules';
 
 export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:satellite': 'Mission: Erdsatellit',
@@ -45,6 +45,7 @@ export const UNLOCK_NAMES: Record<Unlock, string> = {
   'mission:crewed_orbit': 'Mission: Bemannter Orbitflug',
   'mission:planetary_probe': 'Mission: Planetensonde',
   'mission:docking': 'Mission: Kopplungsmanöver',
+  'mission:lander': 'Mission: Landesonde',
   'mission:moon_landing': 'Mission: Mondlandung',
   'mission:station': 'Mission: Raumstation',
   'outpost:modules': 'Außenposten-Module',
@@ -75,7 +76,7 @@ export const TECHS: TechDef[] = [
     description: 'Raketen mit flüssigem Treibstoff – das Erbe der Nachkriegsjahre und Grundlage jedes Programms.',
   },
   {
-    id: 'orbital_rocket', name: 'Orbitalrakete', branch: 'propulsion', year: 1957, cost: 40, requires: ['liquid_rockets'],
+    id: 'orbital_rocket', name: 'Orbitalrakete', branch: 'propulsion', year: 1957, cost: 40, requires: ['liquid_rockets'], starting: true,
     description: 'Gebündelte Triebwerke erreichen erstmals die Umlaufgeschwindigkeit von 7,8 km/s.',
   },
   {
@@ -128,6 +129,11 @@ export const TECHS: TechDef[] = [
     id: 'rendezvous', name: 'Rendezvous & Kopplung', branch: 'spacecraft', year: 1965, cost: 260, requires: ['crewed_capsule', 'guidance'],
     description: 'Zwei Raumfahrzeuge finden sich im Orbit und docken aneinander.',
     unlocks: ['mission:docking'],
+  },
+  {
+    id: 'robotic_lander', name: 'Landesonden', branch: 'spacecraft', year: 1966, cost: 300, requires: ['space_probe', 'guidance'],
+    description: 'Bremsraketen, Landebeine, Kamera: Sonden setzen weich auf Mond, Mars oder Venus auf.',
+    unlocks: ['mission:lander'],
   },
   {
     id: 'lunar_lander', name: 'Mondlandefähre', branch: 'spacecraft', year: 1969, cost: 480, requires: ['rendezvous', 'heavy_lift', 'onboard_computer'],

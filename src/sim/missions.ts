@@ -1,0 +1,343 @@
+import type { GameState, MissionState } from '../core/state';
+import { getBody } from '../data/bodies';
+import { getFacility, type FacilityId } from '../data/facilities';
+import { getMissionType, MISSION_TYPES, needsSite, OUTER_TARGETS, type MissionTypeDef, type MissionTypeId } from '../data/missions';
+import { getNation, launchCostFactor } from '../data/nations';
+import { getSite, type SiteDef } from '../data/sites';
+import { TECHS, type TechDef, type Unlock } from '../data/techs';
+import { random } from './random';
+import { isResearched } from './research';
+import { MOON_TRANSFER_DAYS, nextWindow, transferDays } from './transfer';
+
+export type MissionBlockerKind =
+  | 'tech' | 'pad' | 'tracking' | 'astronauts' | 'assembly' | 'survey' | 'site' | 'funds' | 'noNation';
+
+export interface MissionBlocker {
+  kind: MissionBlockerKind;
+  text: string;
+}
+
+export interface MissionPlan {
+  def: MissionTypeDef;
+  target: string;
+  site: SiteDef | null;
+  cost: number;
+  prepDays: number;
+  readyJd: number;
+  launchJd: number;
+  arriveJd: number;
+  endJd: number;
+  returnJd?: number;
+  travelDays: number;
+  /** Ziel nur in Startfenstern erreichbar */
+  usesWindow: boolean;
+  chance: number;
+  factors: { label: string; value: number }[];
+  blockers: MissionBlocker[];
+  /** Bemannter Flug zu einem unerkundeten Ziel – nur dank autoritärer Führung erlaubt */
+  skipsSurvey: boolean;
+}
+
+export type MissionEventKind = 'launched' | 'arrived' | 'failed' | 'completed' | 'returned';
+
+export interface MissionEvent {
+  kind: MissionEventKind;
+  mission: MissionState;
+  crewLost?: boolean;
+}
+
+/** Erfolgreiche bemannte Flüge brauchen ein vollständig erkundetes Ziel. */
+export const SURVEY_REQUIRED = 1;
+
+const PREP_FACTOR = [1, 0.75, 0.5];
+const LAUNCHES_PER_MONTH = [1, 2, 4];
+/** Technologien, die jede Mission zuverlässiger machen */
+const RELIABILITY_TECHS: [string, number][] = [
+  ['transistor_computers', 0.02],
+  ['guidance', 0.05],
+  ['integrated_circuits', 0.03],
+  ['onboard_computer', 0.05],
+  ['quality_management', 0.05],
+];
+
+const level = (state: GameState, id: FacilityId) => state.facilities[id].level;
+
+export function unlockTech(unlock: Unlock): TechDef {
+  return TECHS.find((t) => t.unlocks?.includes(unlock))!;
+}
+
+export function missionUnlocked(state: GameState, type: MissionTypeId): boolean {
+  return isResearched(state, unlockTech(getMissionType(type).unlock).id);
+}
+
+export function surveyOf(state: GameState, body: string): number {
+  return state.surveyed[body] ?? 0;
+}
+
+export function requiredTracking(def: MissionTypeDef, target: string): number {
+  return OUTER_TARGETS.has(target) ? 3 : def.tracking;
+}
+
+/** Laufende Montagen belegen die Montagehalle. */
+export function preparingCount(state: GameState): number {
+  return state.missions.filter((m) => m.phase === 'preparing').length;
+}
+
+export function missionCost(state: GameState, def: MissionTypeDef, target: string): number {
+  const n = getNation(state.nationId!);
+  const outer = OUTER_TARGETS.has(target) ? 1.6 : 1;
+  return Math.round(def.cost * outer * Math.sqrt(n.constructionCost) * launchCostFactor(n.site.lat) * 10) / 10;
+}
+
+export function successFactors(
+  state: GameState, def: MissionTypeDef, target: string, site: SiteDef | null,
+): { label: string; value: number }[] {
+  const f: { label: string; value: number }[] = [{ label: 'Grundzuverlässigkeit', value: def.reliability }];
+  const tech = RELIABILITY_TECHS.reduce((s, [id, v]) => s + (isResearched(state, id) ? v : 0), 0);
+  if (tech) f.push({ label: 'Technologien', value: tech });
+  const extra = level(state, 'tracking') - requiredTracking(def, target);
+  if (extra > 0) f.push({ label: 'Bodenstation', value: extra * 0.03 });
+  const exp = Math.min(0.1, (state.missionStats[def.id] ?? 0) * 0.02);
+  if (exp) f.push({ label: 'Erfahrung', value: exp });
+  if (OUTER_TARGETS.has(target)) f.push({ label: 'Weite Reise', value: -0.1 });
+  if (def.profile === 'lander' && target === 'venus') f.push({ label: 'Hitze & Druck der Venus', value: -0.15 });
+  if (needsSite(def)) {
+    const survey = surveyOf(state, target);
+    if (survey < 1) f.push({ label: 'Unerkundetes Gelände', value: -0.3 * (1 - survey) });
+    if (site) f.push({ label: `Gelände ${site.name}`, value: -0.15 * site.props.terrain });
+  }
+  return f;
+}
+
+export function successChance(state: GameState, def: MissionTypeDef, target: string, site: SiteDef | null): number {
+  const sum = successFactors(state, def, target, site).reduce((s, x) => s + x.value, 0);
+  return Math.min(0.97, Math.max(0.05, sum));
+}
+
+/** Nächster freier Startslot der Startrampe (Starts pro Monat sind begrenzt). */
+function nextLaunchSlot(state: GameState, jd: number): number {
+  const gap = 30 / LAUNCHES_PER_MONTH[Math.max(0, level(state, 'launchpad') - 1)];
+  let t = jd;
+  const launches = state.missions.map((m) => m.launchJd).sort((a, b) => a - b);
+  for (const l of launches) if (Math.abs(l - t) < gap) t = l + gap;
+  return t;
+}
+
+/** Vorschau einer Mission inklusive aller Gründe, warum sie (noch) nicht möglich ist. */
+export function planMission(state: GameState, type: MissionTypeId, target: string, siteId?: string | null): MissionPlan {
+  const def = getMissionType(type);
+  const site = siteId ? getSite(siteId) : null;
+  const blockers: MissionBlocker[] = [];
+  let skipsSurvey = false;
+
+  if (!state.nationId) {
+    blockers.push({ kind: 'noNation', text: 'Keine Nation gewählt' });
+  }
+  if (!missionUnlocked(state, type)) {
+    blockers.push({ kind: 'tech', text: `Benötigt Technologie ${unlockTech(def.unlock).name}` });
+  }
+  if (level(state, 'launchpad') < def.pad) {
+    blockers.push({ kind: 'pad', text: `Benötigt ${getFacility('launchpad').name} Stufe ${def.pad}` });
+  }
+  const tr = requiredTracking(def, target);
+  if (level(state, 'tracking') < tr) {
+    blockers.push({ kind: 'tracking', text: `Benötigt ${getFacility('tracking').name} Stufe ${tr}` });
+  }
+  if (def.astronauts && level(state, 'astronauts') < def.astronauts) {
+    blockers.push({ kind: 'astronauts', text: `Benötigt ${getFacility('astronauts').name} Stufe ${def.astronauts}` });
+  }
+  if (preparingCount(state) >= Math.max(1, level(state, 'assembly'))) {
+    blockers.push({ kind: 'assembly', text: 'Montagehalle ist voll belegt' });
+  }
+  if (needsSite(def) && !site) {
+    blockers.push({ kind: 'site', text: 'Landestelle wählen' });
+  }
+  if (def.crewed && target !== 'earth' && surveyOf(state, target) < SURVEY_REQUIRED) {
+    const authoritarian = state.nationId ? !!getNation(state.nationId).authoritarian : false;
+    if (authoritarian) skipsSurvey = true;
+    else blockers.push({
+      kind: 'survey',
+      text: `${getBody(target).name} ist erst zu ${Math.round(surveyOf(state, target) * 100)} % erkundet – schicke zuerst Sonden`,
+    });
+  }
+
+  const cost = state.nationId ? missionCost(state, def, target) : def.cost;
+  if (state.nationId && state.funds < cost) blockers.push({ kind: 'funds', text: 'Nicht genug Geld' });
+
+  const prepDays = Math.round(def.prepDays * PREP_FACTOR[Math.max(0, level(state, 'assembly') - 1)]);
+  const readyJd = state.jd + prepDays;
+  const windowJd = nextWindow(target, readyJd);
+  const launchJd = nextLaunchSlot(state, windowJd);
+  const travelDays = transferDays(target);
+  const arriveJd = launchJd + travelDays;
+  const endJd = arriveJd + def.operatingDays;
+  const returnJd = def.profile === 'crewedLanding' ? endJd + MOON_TRANSFER_DAYS : undefined;
+  const factors = successFactors(state, def, target, site);
+  const chance = successChance(state, def, target, site);
+
+  return {
+    def, target, site, cost, prepDays, readyJd, launchJd, arriveJd, endJd, returnJd, travelDays,
+    usesWindow: windowJd !== readyJd || travelDays > MOON_TRANSFER_DAYS,
+    chance, factors, blockers, skipsSurvey,
+  };
+}
+
+/** Mission in Auftrag geben. Kosten werden sofort abgebucht. */
+export function orderMission(state: GameState, type: MissionTypeId, target: string, siteId?: string | null): MissionState | null {
+  const plan = planMission(state, type, target, siteId);
+  if (plan.blockers.length) return null;
+  const no = (state.missionStats[`${type}:n`] ?? 0) + 1;
+  state.missionStats[`${type}:n`] = no;
+  const m: MissionState = {
+    id: state.nextMissionId++,
+    type,
+    target,
+    site: plan.site?.id,
+    name: `${plan.def.short} ${no}`,
+    phase: 'preparing',
+    orderJd: state.jd,
+    readyJd: plan.readyJd,
+    launchJd: plan.launchJd,
+    arriveJd: plan.arriveJd,
+    endJd: plan.endJd,
+    returnJd: plan.returnJd,
+    chance: plan.chance,
+  };
+  state.funds -= plan.cost;
+  state.missions.push(m);
+  return m;
+}
+
+/** Montage abbrechen: die Hälfte der Kosten wird erstattet. */
+export function cancelMission(state: GameState, id: number): boolean {
+  const m = state.missions.find((x) => x.id === id);
+  if (!m || m.phase !== 'preparing') return false;
+  state.funds += missionCost(state, getMissionType(m.type), m.target) * 0.5;
+  state.missions = state.missions.filter((x) => x !== m);
+  return true;
+}
+
+function succeed(state: GameState, m: MissionState): void {
+  const def = getMissionType(m.type);
+  state.prestige += def.reward.prestige;
+  state.research += def.reward.research;
+  state.missionStats[m.type] = (state.missionStats[m.type] ?? 0) + 1;
+  const cur = surveyOf(state, m.target);
+  m.surveyBase = cur;
+  if (def.survey && def.profile !== 'orbiter') state.surveyed[m.target] = Math.min(1, cur + def.survey);
+  // Wissenschaftlicher Wert der Landestelle zählt extra
+  if (m.site) state.research += Math.round(def.reward.research * getSite(m.site).props.science);
+}
+
+function fail(state: GameState, m: MissionState, where: 'launch' | 'arrival'): boolean {
+  const def = getMissionType(m.type);
+  m.phase = 'failed';
+  let crewLost = false;
+  if (def.crewed) {
+    crewLost = random(state) < 0.5;
+    state.prestige -= crewLost ? 25 : 6;
+    m.result = crewLost ? 'Crew verloren' : 'Abgebrochen, Crew gerettet';
+  } else {
+    state.prestige -= 3;
+    m.result = where === 'launch' ? 'Fehlstart' : 'Kontakt verloren';
+  }
+  state.missionStats[`${m.type}:lost`] = (state.missionStats[`${m.type}:lost`] ?? 0) + 1;
+  return crewLost;
+}
+
+/** Täglicher Fortschritt aller Missionen. */
+export function updateMissions(state: GameState): MissionEvent[] {
+  const events: MissionEvent[] = [];
+  const jd = state.jd;
+  for (const m of state.missions) {
+    const def = getMissionType(m.type);
+
+    if (m.phase === 'preparing' && jd >= m.launchJd) {
+      const ok = random(state) < m.chance;
+      m.failAt = ok ? null : def.profile === 'earthOrbit' || random(state) < 0.45 ? 'launch' : 'arrival';
+      if (m.failAt === 'launch') {
+        const crewLost = fail(state, m, 'launch');
+        events.push({ kind: 'failed', mission: m, crewLost });
+        continue;
+      }
+      m.phase = 'transfer';
+      events.push({ kind: 'launched', mission: m });
+    }
+
+    if (m.phase === 'transfer' && jd >= m.arriveJd) {
+      if (m.failAt === 'arrival') {
+        const crewLost = fail(state, m, 'arrival');
+        events.push({ kind: 'failed', mission: m, crewLost });
+        continue;
+      }
+      m.phase = 'operating';
+      succeed(state, m);
+      events.push({ kind: 'arrived', mission: m });
+    }
+
+    if (m.phase === 'operating') {
+      if (def.profile === 'orbiter' && def.survey) {
+        // Kartierung schreitet während des Einsatzes voran
+        const k = Math.min(1, (jd - m.arriveJd) / def.operatingDays);
+        const v = Math.min(1, (m.surveyBase ?? 0) + def.survey * k);
+        if (v > surveyOf(state, m.target)) state.surveyed[m.target] = v;
+      }
+      if (jd >= m.endJd) {
+        if (def.profile === 'crewedLanding') {
+          m.phase = 'return';
+        } else {
+          m.phase = 'done';
+          m.result = 'Erfolgreich beendet';
+          events.push({ kind: 'completed', mission: m });
+        }
+      }
+    }
+
+    if (m.phase === 'return' && m.returnJd !== undefined && jd >= m.returnJd) {
+      m.phase = 'done';
+      m.result = 'Crew sicher gelandet';
+      events.push({ kind: 'returned', mission: m });
+    }
+  }
+  // Archiv begrenzen
+  const finished = state.missions.filter((m) => m.phase === 'done' || m.phase === 'failed');
+  if (finished.length > 40) {
+    const drop = new Set(finished.slice(0, finished.length - 40));
+    state.missions = state.missions.filter((m) => !drop.has(m));
+  }
+  return events;
+}
+
+/** Forschung pro Monat aus laufenden Einsätzen (Satelliten, Sonden, Stationen). */
+export function missionResearch(state: GameState): number {
+  let sum = 0;
+  for (const m of state.missions) {
+    if (m.phase === 'operating') sum += getMissionType(m.type).monthlyResearch ?? 0;
+  }
+  return sum;
+}
+
+export function activeMissions(state: GameState): MissionState[] {
+  return state.missions.filter((m) => m.phase !== 'done' && m.phase !== 'failed');
+}
+
+/** Fortschritt 0–1 bis zum nächsten Ereignis und dessen Datum. */
+export function missionProgress(m: MissionState, jd: number): { label: string; from: number; to: number; k: number } {
+  const span = (label: string, from: number, to: number) => ({
+    label, from, to, k: Math.min(1, Math.max(0, (jd - from) / (to - from || 1))),
+  });
+  switch (m.phase) {
+    case 'preparing':
+      return jd < m.readyJd ? span('Montage', m.orderJd, m.readyJd) : span('Wartet auf Start', m.readyJd, m.launchJd);
+    case 'transfer':
+      return span('Flug', m.launchJd, m.arriveJd);
+    case 'operating':
+      return span('Im Einsatz', m.arriveJd, m.endJd);
+    case 'return':
+      return span('Rückflug', m.endJd, m.returnJd ?? m.endJd);
+    default:
+      return span(m.result ?? '', m.orderJd, m.orderJd);
+  }
+}
+
+export { MISSION_TYPES };
