@@ -1,5 +1,5 @@
 import type { Game } from '../core/game';
-import type { MissionState } from '../core/state';
+import type { MissionState, RouteState } from '../core/state';
 import { getBody } from '../data/bodies';
 import { MILESTONES } from '../data/milestones';
 import { getMissionType, MISSION_TYPES, needsSite, type MissionTypeId } from '../data/missions';
@@ -13,7 +13,9 @@ import { isInterplanetary } from '../sim/transfer';
 import type { MapBridge } from './bridge';
 import { button, dateStamp, el, fmt, formatDuration, money } from './dom';
 import { icon, iconButton, type IconName } from './icons';
-import { MODULES, SUPPLIES, SUPPLY_PACK, SUPPLY_SEATS } from '../data/modules';
+import { cargoName, MODULES, REUSE_DISCOUNT, SUPPLIES, SUPPLY_PACK, SUPPLY_SEATS, type CargoId } from '../data/modules';
+import { ROUTE_INTERVALS, routeName, routesUnlocked } from '../sim/routes';
+import { techForUnlock } from '../data/techs';
 import { isResearched } from '../sim/research';
 import { outpostBalance } from '../sim/outpost';
 import type { Panel } from './panels';
@@ -26,6 +28,8 @@ interface Draft {
   site: string | null;
   cargo: Record<string, number>;
   crew: number;
+  /** Abstand einer Frachtroute in Monaten */
+  months: number;
 }
 
 const s0 = (g: Game) => g.state;
@@ -54,7 +58,7 @@ export class MissionsPanel implements Panel {
   openSupply(body: string): void {
     this.segment = 'missions';
     this.highlight = null;
-    this.draft = { type: 'supply', target: body, site: null, cargo: {}, crew: 0 };
+    this.draft = { type: 'supply', target: body, site: null, cargo: {}, crew: 0, months: 3 };
   }
 
   hide(): void {
@@ -129,6 +133,13 @@ export class MissionsPanel implements Panel {
       out.push(list);
     }
 
+    if (s.routes.length) {
+      out.push(el('h4', undefined, 'Frachtrouten'));
+      const list = el('div', 'route-list');
+      for (const r of s.routes) list.append(this.routeRow(r));
+      out.push(list);
+    }
+
     out.push(el('h4', undefined, 'Neue Mission'));
     const types = el('div', 'type-list');
     for (const def of MISSION_TYPES) {
@@ -157,6 +168,34 @@ export class MissionsPanel implements Panel {
       out.push(list);
     }
     return out;
+  }
+
+  private routeRow(r: RouteState): HTMLElement {
+    const s = this.game.state;
+    const row = el('div', `route-row${r.active ? '' : ' paused'}`);
+    const head = el('div', 'mission-head');
+    const titles = el('div', 'mission-titles');
+    const cargo = Object.entries(r.cargo).map(([id, n]) => `${n}× ${cargoName(id as CargoId)}`);
+    if (r.crew) cargo.push(`${r.crew} Crew`);
+    titles.append(el('b', undefined, routeName(r)), el('span', 'muted', cargo.join(' · ')));
+    head.append(icon('route'), titles);
+    row.append(head);
+    const meta = el('div', 'build-meta');
+    const every = r.intervalDays / 30.44;
+    meta.append(el('span', undefined, `alle ${fmt(every)} ${Math.round(every) === 1 ? 'Monat' : 'Monate'}`), el('span', undefined, `${r.flights} ${r.flights === 1 ? 'Flug' : 'Flüge'}`));
+    if (r.active) meta.append(el('span', undefined, r.nextJd > s.jd ? `nächster Auftrag ${dateStamp(r.nextJd)}` : 'wartet auf Montage'));
+    else meta.append(el('span', undefined, 'pausiert'));
+    row.append(meta);
+    if (r.blocked && r.active) row.append(el('div', 'small warn-text', r.blocked));
+    const actions = el('div', 'route-actions');
+    actions.append(
+      button(r.active ? 'Pausieren' : 'Fortsetzen', 'small', () => this.game.setRouteActive(r.id, !r.active)),
+      button('Löschen', 'small', () => {
+        if (confirm(`${routeName(r)} löschen? Laufende Flüge bleiben unterwegs.`)) this.game.deleteRoute(r.id);
+      }),
+    );
+    row.append(actions);
+    return row;
   }
 
   private missionRow(m: MissionState): HTMLElement {
@@ -207,7 +246,7 @@ export class MissionsPanel implements Panel {
     const target = def.profile === 'supply'
       ? (def.targets.find((t) => s0(this.game).outposts.some((o) => o.body === t)) ?? def.targets[0])
       : def.targets[0];
-    this.draft = { type, target, site: null, cargo: {}, crew: 0 };
+    this.draft = { type, target, site: null, cargo: {}, crew: 0, months: 3 };
     this.highlight = null;
     this.render();
   }
@@ -304,6 +343,9 @@ export class MissionsPanel implements Panel {
     }
 
     if (def.profile === 'supply') out.push(...this.renderCargo(d, plan.capacity, plan.mass));
+    if (plan.reusable) {
+      out.push(el('div', 'milestone-hint', `Der Lander tankt am Außenposten: ${fmt(REUSE_DISCOUNT * 100)} % günstiger, danach Rückflug zur Erde mit dem Helium-3 aus dem Lager.`));
+    }
 
     // Zeitplan & Risiko
     out.push(el('h4', undefined, 'Plan'));
@@ -368,6 +410,37 @@ export class MissionsPanel implements Panel {
     });
     go.disabled = plan.blockers.length > 0;
     out.push(go);
+    if (def.profile === 'supply') out.push(...this.renderRouteSetup(d, plan.blockers.some((b) => ['cargo', 'outpost', 'tech', 'astronauts'].includes(b.kind))));
+    return out;
+  }
+
+  /** Versorgungsflug als wiederkehrende Frachtroute einrichten */
+  private renderRouteSetup(d: Draft, blocked: boolean): HTMLElement[] {
+    const s = this.game.state;
+    const out: HTMLElement[] = [el('h4', 'route-head', 'Frachtroute')];
+    if (!routesUnlocked(s)) {
+      out.push(el('p', 'muted small', `Mit ${techForUnlock('logistics:routes').name} starten Versorgungsflüge regelmäßig von selbst.`));
+      return out;
+    }
+    out.push(el('p', 'muted small', 'Diese Ladung regelmäßig liefern. Jeder Flug wird automatisch beauftragt und bezahlt, sobald die Montagehalle frei ist.'));
+    const chips = el('div', 'chips');
+    for (const n of ROUTE_INTERVALS) {
+      chips.append(button(n === 1 ? 'monatlich' : `alle ${n} Monate`, `chip${d.months === n ? ' active' : ''}`, () => {
+        d.months = n;
+        this.render();
+      }));
+    }
+    out.push(chips);
+    const b = button('', 'wide route-create', () => {
+      const id = this.game.createRoute(d.target, d.cargo, d.crew, d.months);
+      if (id === null) return;
+      this.leavePlanner();
+      this.render();
+    });
+    b.append(icon('route'), el('span', undefined, 'Als Frachtroute einrichten'));
+    // Geld oder eine volle Montagehalle hindern nicht: die Route wartet dann einfach
+    b.disabled = blocked;
+    out.push(b);
     return out;
   }
 
@@ -423,7 +496,7 @@ export class MissionsPanel implements Panel {
     out.push(list);
 
     // Lagerplatz prüfen: zu viel Vorrat verfällt
-    const storage = outpostBalance(o).storage;
+    const storage = outpostBalance(o, s).storage;
     const add = (d.cargo.supplies ?? 0) * SUPPLY_PACK;
     if (add && Math.max(o.stock.air, o.stock.water, o.stock.food) + add > storage) {
       out.push(el('div', 'warn-box', `Das Lager fasst ${fmt(storage)} Einheiten je Vorrat – ein Teil der Vorräte geht verloren. Baue ein Lager.`));

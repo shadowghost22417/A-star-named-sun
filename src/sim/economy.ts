@@ -56,6 +56,7 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     { label: 'Meilensteine', amount: base * state.budgetBonus },
     { label: 'Verwaltung', amount: base * hqBudgetBonus(state) },
     { label: 'Technologien', amount: base * mods.budget },
+    { label: 'Export (Helium-3)', amount: state.pendingExport ?? 0 },
   ].filter((i) => i.amount > 0.005);
 
   const expenses: { label: string; amount: number }[] = [];
@@ -84,6 +85,7 @@ export function settleMonth(state: GameState): MonthlyReport {
   const c = calendarFromJd(state.jd - 1);
   const report: MonthlyReport = { year: c.year, month: c.month, ...computeMonth(state) };
   state.funds += report.balance;
+  state.pendingExport = 0;
   state.research += report.research;
   state.prestige += report.prestige;
   state.finance.lastReport = report;

@@ -8,7 +8,7 @@ import type { Unlock } from './techs';
 
 export type ModuleId =
   | 'core' | 'quarters' | 'lifesupport' | 'solar' | 'greenhouse' | 'lab'
-  | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad';
+  | 'storage' | 'mine' | 'workshop' | 'airlock' | 'landing_pad' | 'propellant' | 'factory';
 
 export interface ModuleDef {
   id: ModuleId;
@@ -31,6 +31,8 @@ export interface ModuleDef {
   storage?: number;
   /** Forschung pro Monat */
   research?: number;
+  /** Treibstoff pro Tag (verbraucht Wasser) */
+  fuel?: number;
   /** Beitrag zur Stimmung */
   morale?: number;
   /** Steht im Freien (Solarfeld, Landeplatz) – braucht trotzdem eine Leitung über Gänge */
@@ -68,7 +70,7 @@ export const MODULES: ModuleDef[] = [
     w: 2, h: 2, mass: 2, cost: 6, buildDays: 12, power: 0, storage: 200,
   },
   {
-    id: 'mine', name: 'Bergbau-Zugang', description: 'Schmilzt Eis zu Wasser und gewinnt Metall für Bauteile. Auf einer Lagerstätte ergiebiger.',
+    id: 'mine', name: 'Bergbau-Zugang', description: 'Schmilzt Eis zu Wasser, gewinnt Metall für Bauteile und fördert Regolith. Auf einer Lagerstätte ergiebiger.',
     w: 2, h: 2, mass: 5, cost: 25, buildDays: 30, power: -3, requires: 'outpost:mining',
   },
   {
@@ -83,6 +85,14 @@ export const MODULES: ModuleDef[] = [
     id: 'landing_pad', name: 'Landeplatz', description: 'Befestigte Fläche: Versorgungsflüge landen sicherer.',
     w: 3, h: 3, mass: 3, cost: 8, buildDays: 15, power: 0, outside: true,
   },
+  {
+    id: 'propellant', name: 'Treibstoffanlage', description: 'Spaltet Wasser in Wasserstoff und Sauerstoff. Mit vollem Tank fliegen Lander zurück zur Erde.',
+    w: 2, h: 2, mass: 4, cost: 30, buildDays: 25, power: -4, water: -3, fuel: 2, requires: 'outpost:propellant',
+  },
+  {
+    id: 'factory', name: 'Fertigung', description: 'Baut aus Bauteilen und Regolith neue Module – die Fracht von der Erde entfällt.',
+    w: 3, h: 2, mass: 6, cost: 45, buildDays: 35, power: -4, requires: 'outpost:factory',
+  },
 ];
 
 export const MODULE_BY_ID: ReadonlyMap<ModuleId, ModuleDef> = new Map(MODULES.map((m) => [m.id, m]));
@@ -92,6 +102,19 @@ export function getModule(id: ModuleId): ModuleDef {
   if (!m) throw new Error(`Unbekanntes Modul: ${id}`);
   return m;
 }
+
+/** Rezept der Fertigung: Bauteile, Regolith und Tage je Modul (nach Masse). */
+export function recipe(id: ModuleId): { parts: number; regolith: number; days: number } {
+  const m = getModule(id).mass;
+  return { parts: Math.ceil(m * 3), regolith: Math.ceil(m * 8), days: Math.ceil(m * 6) };
+}
+
+/** Treibstoff, den ein wiederverwendbarer Lander für den Rückflug braucht */
+export const LANDER_FUEL = 40;
+/** Rabatt auf Versorgungsflüge, wenn der Lander am Außenposten tankt */
+export const REUSE_DISCOUNT = 0.3;
+/** Erlös je Einheit Helium-3 auf der Erde (Mio. $) */
+export const HE3_PRICE = 25;
 
 /** Was ein Versorgungsflug außer Modulen laden kann */
 export type SupplyId = 'parts' | 'supplies' | 'rover';

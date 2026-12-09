@@ -32,6 +32,14 @@ function migrate(data: Partial<GameState>): Partial<GameState> | null {
     // v4 kannte noch keine Außenposten
     data = { ...data, version: 5 };
   }
+  if (data.version === 5) {
+    // v5 kannte noch keine Rohstoffe, Fertigung und Frachtrouten
+    for (const o of data.outposts ?? []) {
+      o.stock = Object.assign({ fuel: 0, regolith: 0, he3: 0 }, o.stock);
+      o.production ??= [];
+    }
+    data = { ...data, version: 6 };
+  }
   return data.version === STATE_VERSION ? data : null;
 }
 

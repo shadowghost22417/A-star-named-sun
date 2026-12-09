@@ -40,6 +40,10 @@ export function applyTestMode(state: GameState): TestModeResult {
     const cap = Math.max(outpostBalance(o).storage, 1);
     o.stock.air = o.stock.water = o.stock.food = cap;
     o.stock.parts = Math.max(o.stock.parts, TEST_PARTS);
+    o.stock.fuel = cap;
+    o.stock.regolith = Math.max(o.stock.regolith, TEST_PARTS);
+    for (const job of o.production) o.inventory[job.module] = (o.inventory[job.module] ?? 0) + 1;
+    o.production = [];
     o.airlessDays = 0;
   }
   return res;

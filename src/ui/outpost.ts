@@ -1,12 +1,12 @@
 import type { Game } from '../core/game';
 import type { OutpostState, TileState } from '../core/state';
 import { getBody } from '../data/bodies';
-import { CORRIDOR_PARTS, MODULES, getModule, type ModuleId } from '../data/modules';
+import { CORRIDOR_PARTS, HE3_PRICE, LANDER_FUEL, MODULES, getModule, recipe, type ModuleId } from '../data/modules';
 import { getSite } from '../data/sites';
 import { isResearched } from '../sim/research';
 import { unlockTech } from '../sim/missions';
 import {
-  airlockReady, canPlaceModule, corridorPath, daysLeft, occupancy, outpostBalance, roverPosition, tileDays,
+  airlockReady, canPlaceModule, canProduce, factoryReady, corridorPath, daysLeft, occupancy, outpostBalance, roverPosition, tileDays,
 } from '../sim/outpost';
 import type { OutpostView } from '../render/OutpostView';
 import { button, dateStamp, el, fmt } from './dom';
@@ -119,7 +119,7 @@ export class OutpostScreen {
     const t = o.tiles.find((x) => x.id === this.selectedTile);
     const r = o.rovers.find((x) => x.id === this.selectedRover);
     const p = r && roverPosition(r, this.game.state.jd);
-    const sig = `${t?.id}:${t?.done}:${t ? Math.floor(t.progress) : ''}:${t ? outpostBalance(o).connected.has(t.id) : ''}|${r?.id}:${r?.moving}:${p ? Math.round(p.x) + ',' + Math.round(p.y) : ''}`;
+    const sig = `${t?.id}:${t?.done}:${t ? Math.floor(t.progress) : ''}:${t ? outpostBalance(o, this.game.state).connected.has(t.id) : ''}|${r?.id}:${r?.moving}:${p ? Math.round(p.x) + ',' + Math.round(p.y) : ''}|${this.productionSig(o)}`;
     if (sig !== this.detailSig) this.renderDetail(o);
   }
 
@@ -155,7 +155,7 @@ export class OutpostScreen {
 
   /** Zeilen ohne Knöpfe – dürfen jederzeit neu aufgebaut werden. */
   private statusContent(o: OutpostState): HTMLElement[] {
-    const b = outpostBalance(o);
+    const b = outpostBalance(o, this.game.state);
     const rows: HTMLElement[] = [];
     const meter = (k: number, cls = '') => {
       const m = el('span', `meter ${cls}`);
@@ -189,6 +189,22 @@ export class OutpostScreen {
     stockRow('water', 'Wasser', o.stock.water, b.water);
     stockRow('food', 'Nahrung', o.stock.food, b.food);
     row('parts', 'Bauteile', fmt(Math.floor(o.stock.parts)), b.parts > 0 ? `+${fmt(b.parts * 30, 1)}/Monat aus dem Bergbau` : `Lager fasst ${fmt(b.storage)}`);
+    if (o.stock.fuel > 0 || b.fuel > 0) {
+      const ready = o.stock.fuel >= LANDER_FUEL;
+      row('fuel', 'Treibstoff', fmt(Math.floor(o.stock.fuel)),
+        `${b.fuel > 0 ? `+${fmt(b.fuel, 1)}/Tag · ` : ''}${ready ? 'Lander können zurückfliegen' : `${LANDER_FUEL} für einen Rückflug`}`,
+        meter(o.stock.fuel / Math.max(1, b.storage), ready ? 'good' : ''));
+    }
+    if (o.stock.regolith > 0 || b.regolith > 0) {
+      row('regolith', 'Regolith', fmt(Math.floor(o.stock.regolith)), b.regolith > 0 ? `+${fmt(b.regolith, 1)}/Tag` : 'Rohstoff für die Fertigung');
+    }
+    if (o.stock.he3 > 0 || b.he3 > 0) {
+      row('he3', 'Helium-3', fmt(o.stock.he3, 1), `+${fmt(b.he3 * 30, 1)}/Monat · ${fmt(HE3_PRICE)} Mio. $ je Einheit auf der Erde`);
+    }
+    if (o.production.length) {
+      const job = o.production[0];
+      row('factory', 'Fertigung', `${o.production.length}`, `${getModule(job.module).name} · ${fmt((job.progress / recipe(job.module).days) * 100)} %${b.factoryRate === 0 ? ' · steht still' : ''}`, undefined, b.factoryRate === 0);
+    }
     row('research', 'Forschung', `+${fmt(b.research, 1)}/M`, b.buildRate > 0 ? `Bautempo ${fmt(b.buildRate, 1)} Tage/Tag` : 'Ohne Crew ruht der Bau');
 
     const warn: string[] = [];
@@ -233,10 +249,10 @@ export class OutpostScreen {
     const t = o.tiles.find((x) => x.id === this.selectedTile);
     const r = o.rovers.find((x) => x.id === this.selectedRover);
     const p0 = r && roverPosition(r, this.game.state.jd);
-    this.detailSig = `${t?.id}:${t?.done}:${t ? Math.floor(t.progress) : ''}:${t ? outpostBalance(o).connected.has(t.id) : ''}|${r?.id}:${r?.moving}:${p0 ? Math.round(p0.x) + ',' + Math.round(p0.y) : ''}`;
+    this.detailSig = `${t?.id}:${t?.done}:${t ? Math.floor(t.progress) : ''}:${t ? outpostBalance(o, this.game.state).connected.has(t.id) : ''}|${r?.id}:${r?.moving}:${p0 ? Math.round(p0.x) + ',' + Math.round(p0.y) : ''}|${this.productionSig(o)}`;
     this.detail.classList.toggle('hidden', !t && !(r && this.tool === 'rover'));
     if (t) {
-      const b = outpostBalance(o);
+      const b = outpostBalance(o, this.game.state);
       const name = t.kind === 'corridor' ? 'Gang' : getModule(t.kind).name;
       const head = el('div', 'op-detail-head');
       head.append(icon(t.kind as IconName), el('b', undefined, name),
@@ -258,6 +274,7 @@ export class OutpostScreen {
         const d = getModule(t.kind);
         parts.push(el('p', 'desc', d.description), this.effects(d.id));
       }
+      if (t.kind === 'factory' && t.done) parts.push(...this.renderFactory(o));
       if (t.kind !== 'core') {
         parts.push(button(t.kind === 'corridor' ? 'Abreißen (Bauteil zurück)' : 'Abreißen (Modul zurück ins Lager)', 'small', () => {
           this.game.demolish(o.id, t.id);
@@ -285,6 +302,56 @@ export class OutpostScreen {
     }
   }
 
+  /** Ändert sich, wenn die Fertigung neu gezeichnet werden muss */
+  private productionSig(o: OutpostState): string {
+    const t = o.tiles.find((x) => x.id === this.selectedTile);
+    if (t?.kind !== 'factory') return '';
+    return `${o.production.map((j) => `${j.module}${Math.floor(j.progress)}`).join(',')}:${Math.floor(o.stock.parts)}:${Math.floor(o.stock.regolith)}:${factoryReady(o)}`;
+  }
+
+  /** Fertigung: Warteschlange und Rezepte */
+  private renderFactory(o: OutpostState): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (!factoryReady(o)) {
+      out.push(el('div', 'small warn-text', 'Die Fertigung braucht eine Verbindung zum Kern.'));
+      return out;
+    }
+    if (o.production.length) {
+      out.push(el('h4', 'op-sub-head', 'In Fertigung'));
+      o.production.forEach((job, i) => {
+        const r = el('div', 'prod-job');
+        const k = job.progress / recipe(job.module).days;
+        const text = el('span', 'prod-text');
+        text.append(el('span', undefined, getModule(job.module).name), el('span', 'muted', i === 0 ? `${fmt(k * 100)} %` : 'wartet'));
+        const bar = el('div', 'progress');
+        const fill = el('div', 'bar');
+        fill.style.width = `${k * 100}%`;
+        bar.append(fill);
+        const col = el('div', 'prod-col');
+        col.append(text, bar);
+        r.append(col, iconButton('close', 'Auftrag streichen (Rohstoffe zurück)', 'icon-btn', () => this.game.cancelProduction(o.id, i)));
+        out.push(r);
+      });
+    }
+    out.push(el('h4', 'op-sub-head', 'Fertigen'));
+    out.push(el('div', 'small muted', `Vorrat: ${fmt(Math.floor(o.stock.parts))} Bauteile · ${fmt(Math.floor(o.stock.regolith))} Regolith`));
+    const list = el('div', 'prod-list');
+    for (const m of MODULES) {
+      if (m.id === 'core') continue;
+      if (m.requires && !isResearched(this.game.state, unlockTech(m.requires).id)) continue;
+      const rc = recipe(m.id);
+      const b = button('', 'prod-btn', () => this.game.produceModule(o.id, m.id));
+      const text = el('span', 'prod-text');
+      text.classList.add('stack');
+      text.append(el('span', undefined, m.name), el('span', 'muted', `${rc.parts} Bauteile · ${rc.regolith} Regolith · ${rc.days} Tage`));
+      b.append(icon(m.id as IconName), text);
+      b.disabled = !!canProduce(o, m.id);
+      list.append(b);
+    }
+    out.push(list);
+    return out;
+  }
+
   private effects(id: ModuleId): HTMLElement {
     const d = getModule(id);
     const o = this.outpost!;
@@ -299,6 +366,7 @@ export class OutpostScreen {
     add('Wasser', d.water, '/Tag');
     add('Nahrung', d.food, '/Tag');
     add('Forschung', d.research, '/M');
+    add('Treibstoff', d.fuel, '/Tag');
     add('Betten', d.crew);
     add('Lager', d.storage);
     if (d.morale) dl.append(el('dt', undefined, 'Moral'), el('dd', undefined, 'besser'));

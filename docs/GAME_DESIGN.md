@@ -115,7 +115,7 @@ Jeder Meilenstein ist spielbar/testbar und wird einzeln committet auf `claude/st
 4. **M3 – Forschung**: Tech-Baum (Daten + UI), weiches Zeit-Gating, erste ~30 Techs bis ~1975.
 5. **M4 – Missionen & Meilenstein-Wettlauf** ✅: Raketen/Sonden/Satelliten starten, Startfenster, Transferdauer; Fahrzeuge fliegen sichtbar auf der Systemkarte zu ihrem Ziel; Erkundung von Himmelskörpern durch Satelliten als Voraussetzung für bemannte Missionen (Ausnahme: autoritäre Nationen mit höherem Risiko); Landestellen-Wahl mit Eigenschaften; Meilensteine (erster Satellit, Mond-Vorbeiflug, Landung) → Prestige **und dauerhafte Budget-Erhöhung**; andere Nationen als Hintergrund-Simulation, Meilenstein-Zeitleiste.
 6. **M5 – Außenposten-Bau** ✅: Lokalansicht auf dem Mond (an der gewählten Landestelle), Rover fahren sichtbar über die Oberfläche, Rasterbau von Kern, Gängen, Räumen; Verbindungsprüfung; Luft/Strom/Wasser/Nahrung; Crew & Moral; Lieferung per Fracht.
-7. **M6 – Ressourcen & Logistik**: Abbau, Lager, Frachtrouten zwischen Körpern, ISRU-Treibstoff.
+7. **M6 – Ressourcen & Logistik** ✅: Abbau, Lager, Frachtrouten zwischen Körpern, ISRU-Treibstoff.
 8. **M7 – Stadt-Phase**: Aufstieg zur Hauptstadt, Straßen, Zonen malen, Nachfrage, automatisches Gebäudewachstum, Dienste, einzeln platzierte Spezialgebäude (Startrampe).
 9. **M8 – Bedürfnisse vertiefen**: Gesundheit, Bildung, Freizeit, Moral, Abwanderung, Krisenereignisse (Staubsturm, Sonneneruption, Ausfall der Lebenserhaltung).
 10. **M9 – Weitere Welten**: Mars, Venus, Asteroiden, Jupiter-/Saturnmonde mit eigenen Umweltregeln; Weltraumteleskope mit Beobachtungsaufträgen (Exoplaneten, Schwarzes Loch); Techs bis 2150.

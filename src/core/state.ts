@@ -63,6 +63,26 @@ export interface MissionState {
   cargo?: Record<string, number>;
   /** Mitfliegende Crew (Außenposten, Versorgung) */
   crew?: number;
+  /** Rückfracht eines wiederverwendbaren Landers (z. B. Helium-3) */
+  exports?: Record<string, number>;
+  /** Gehört zu einer Frachtroute */
+  routeId?: number;
+}
+
+/** Automatisch wiederkehrender Versorgungsflug */
+export interface RouteState {
+  id: number;
+  target: string;
+  cargo: Record<string, number>;
+  crew: number;
+  /** Abstand zwischen zwei Aufträgen (Tage) */
+  intervalDays: number;
+  /** Frühester nächster Auftrag */
+  nextJd: number;
+  active: boolean;
+  flights: number;
+  /** Warum der letzte Auftrag nicht klappte */
+  blocked?: string;
 }
 
 export interface TileState {
@@ -109,7 +129,9 @@ export interface OutpostState {
   /** 0–1 */
   morale: number;
   /** Vorräte: Luft, Wasser, Nahrung in Personentagen; Bauteile in Stück */
-  stock: { air: number; water: number; food: number; parts: number };
+  stock: { air: number; water: number; food: number; parts: number; fuel: number; regolith: number; he3: number };
+  /** Fertigungs-Warteschlange (Rohstoffe sind bereits abgezogen) */
+  production: { module: ModuleId; progress: number }[];
   /** Gelieferte, noch nicht aufgestellte Module */
   inventory: Partial<Record<ModuleId, number>>;
   rovers: RoverState[];
@@ -173,9 +195,13 @@ export interface GameState {
   testMode?: boolean;
   outposts: OutpostState[];
   nextOutpostId: number;
+  routes: RouteState[];
+  nextRouteId: number;
+  /** Erlöse aus Exporten, die mit der nächsten Monatsabrechnung gebucht werden */
+  pendingExport: number;
 }
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;
@@ -205,5 +231,8 @@ export function createInitialState(): GameState {
     seed: 0x5eed1957,
     outposts: [],
     nextOutpostId: 1,
+    routes: [],
+    nextRouteId: 1,
+    pendingExport: 0,
   };
 }

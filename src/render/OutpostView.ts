@@ -381,6 +381,22 @@ export class OutpostView {
         add(new THREE.BoxGeometry(0.3, 0.5, 0.05), M.panel, 0, 0.3, 0.36);
         break;
       }
+      case 'propellant': {
+        add(new THREE.BoxGeometry(w - 0.5, 0.5, h - 0.5), M.done, 0, 0.25);
+        for (const [ox, oz] of [[-0.42, -0.42], [0.42, 0.42]]) {
+          add(new THREE.SphereGeometry(0.42, 14, 10), M.core, ox, 0.95, oz);
+          add(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 4), M.panel, ox, 0.5, oz);
+        }
+        add(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 4), M.panel, 0.45, 0.9, -0.45);
+        break;
+      }
+      case 'factory': {
+        add(new THREE.BoxGeometry(w - 0.3, 0.85, h - 0.3), M.done, 0, 0.425);
+        add(new THREE.BoxGeometry(alongX ? 0.9 : w - 0.1, 0.45, alongX ? h - 0.1 : 0.9), M.panel, alongX ? -long / 2 + 0.6 : 0, 0.65, alongX ? 0 : -long / 2 + 0.6);
+        add(new THREE.CylinderGeometry(0.15, 0.2, 0.9, 8), M.done, alongX ? long / 2 - 0.6 : 0.4, 1.25, alongX ? 0.4 : long / 2 - 0.6);
+        for (const s of [-0.3, 0.3]) add(new THREE.BoxGeometry(alongX ? 0.05 : w - 0.26, 0.6, alongX ? h - 0.26 : 0.05), M.panel, alongX ? s : 0, 0.43, alongX ? 0 : s);
+        break;
+      }
       case 'landing_pad': {
         add(new THREE.CylinderGeometry(1.4, 1.45, 0.08, 24), M.pad, 0, 0.04);
         const ring = add(new THREE.TorusGeometry(1.05, 0.03, 4, 32), M.done, 0, 0.09);

@@ -210,7 +210,7 @@ describe('Meilensteine', () => {
     delete old.rivals;
     delete old.milestones;
     const s = deserialize(JSON.stringify(old))!;
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(6);
     expect(s.missions).toEqual([]);
     expect(s.rivals).toHaveLength(3);
   });

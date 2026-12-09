@@ -1,4 +1,4 @@
-import type { GameState, MissionState } from '../core/state';
+import type { GameState, MissionState, OutpostState } from '../core/state';
 import { getBody } from '../data/bodies';
 import { getFacility, type FacilityId } from '../data/facilities';
 import { getMissionType, MISSION_TYPES, needsSite, OUTER_TARGETS, type MissionTypeDef, type MissionTypeId } from '../data/missions';
@@ -12,6 +12,7 @@ import {
   cargoCost, cargoMass, MODULE_BY_ID, SUPPLY_BY_ID, SUPPLY_CAPACITY, SUPPLY_SEATS, type ModuleId, type SupplyId,
 } from '../data/modules';
 import { createOutpost, deliverCargo, getOutpost, landingPadReady } from './outpost';
+import { HE3_PRICE, LANDER_FUEL, REUSE_DISCOUNT } from '../data/modules';
 
 export type MissionBlockerKind =
   | 'tech' | 'pad' | 'tracking' | 'astronauts' | 'assembly' | 'survey' | 'site' | 'funds' | 'noNation'
@@ -45,6 +46,8 @@ export interface MissionPlan {
   capacity: number;
   mass: number;
   crew: number;
+  /** Lander tankt am Außenposten: günstiger und mit Rückflug */
+  reusable: boolean;
 }
 
 /** Nutzlast eines Versorgungsflugs (t) */
@@ -216,7 +219,9 @@ export function planMission(
     });
   }
 
-  const cost = (state.nationId ? missionCost(state, def, target) : def.cost) + totals.cost;
+  const reusable = def.profile === 'supply' && !!outpost && landerCanRefuel(state, outpost);
+  const base = state.nationId ? missionCost(state, def, target) : def.cost;
+  const cost = base * (reusable ? 1 - REUSE_DISCOUNT : 1) + totals.cost;
   if (state.nationId && state.funds < cost) blockers.push({ kind: 'funds', text: 'Nicht genug Geld' });
 
   const prepDays = state.testMode ? 0 : Math.round(def.prepDays * PREP_FACTOR[Math.max(0, level(state, 'assembly') - 1)]);
@@ -226,14 +231,14 @@ export function planMission(
   const travelDays = transferDays(target);
   const arriveJd = launchJd + travelDays;
   const endJd = arriveJd + def.operatingDays;
-  const returnJd = def.profile === 'crewedLanding' ? endJd + MOON_TRANSFER_DAYS : undefined;
+  const returnJd = def.profile === 'crewedLanding' || reusable ? endJd + MOON_TRANSFER_DAYS : undefined;
   const factors = successFactors(state, def, target, site);
   const chance = successChance(state, def, target, site);
 
   return {
     def, target, site, cost, prepDays, readyJd, launchJd, arriveJd, endJd, returnJd, travelDays,
     usesWindow: windowJd !== readyJd || travelDays > MOON_TRANSFER_DAYS,
-    chance, factors, blockers, skipsSurvey, capacity, mass: totals.mass, crew,
+    chance, factors, blockers, skipsSurvey, capacity, mass: totals.mass, crew, reusable,
   };
 }
 
@@ -293,8 +298,34 @@ function succeed(state: GameState, m: MissionState): void {
   if (def.profile === 'outpost' && m.site && !getOutpost(state, m.target)) createOutpost(state, m.target, m.site, m.crew ?? 2);
   if (def.profile === 'supply') {
     const o = getOutpost(state, m.target);
-    if (o) deliverCargo(state, o, m.cargo ?? {}, m.crew ?? 0);
+    if (o) {
+      deliverCargo(state, o, m.cargo ?? {}, m.crew ?? 0);
+      loadReturnCargo(state, o, m);
+    }
   }
+}
+
+/** Kann ein Lander am Außenposten für den Rückflug tanken? */
+export function landerCanRefuel(state: GameState, o: OutpostState): boolean {
+  return isResearched(state, unlockTech('outpost:propellant').id) && o.stock.fuel >= LANDER_FUEL;
+}
+
+/** Wiederverwendbarer Lander: tanken und Helium-3 für die Erde laden. Ohne Treibstoff bleibt er stehen. */
+function loadReturnCargo(state: GameState, o: OutpostState, m: MissionState): void {
+  if (!landerCanRefuel(state, o)) {
+    m.returnJd = undefined;
+    return;
+  }
+  o.stock.fuel -= LANDER_FUEL;
+  const he3 = Math.floor(o.stock.he3);
+  o.stock.he3 -= he3;
+  m.exports = he3 > 0 ? { he3 } : {};
+  m.returnJd = m.endJd + MOON_TRANSFER_DAYS;
+}
+
+/** Erlös einer Rückfracht in Mio. $ */
+export function exportValue(exports: Record<string, number> | undefined): number {
+  return (exports?.he3 ?? 0) * HE3_PRICE;
 }
 
 function fail(state: GameState, m: MissionState, where: 'launch' | 'arrival'): boolean {
@@ -351,7 +382,7 @@ export function updateMissions(state: GameState): MissionEvent[] {
         if (v > surveyOf(state, m.target)) state.surveyed[m.target] = v;
       }
       if (jd >= m.endJd) {
-        if (def.profile === 'crewedLanding') {
+        if (def.profile === 'crewedLanding' || (def.profile === 'supply' && m.returnJd !== undefined)) {
           m.phase = 'return';
         } else {
           m.phase = 'done';
@@ -363,7 +394,12 @@ export function updateMissions(state: GameState): MissionEvent[] {
 
     if (m.phase === 'return' && m.returnJd !== undefined && jd >= m.returnJd) {
       m.phase = 'done';
-      m.result = 'Crew sicher gelandet';
+      if (def.profile === 'supply') {
+        const value = exportValue(m.exports);
+        // Erlös kommt mit der nächsten Monatsabrechnung
+        state.pendingExport += value;
+        m.result = value > 0 ? `Lander zurück · ${m.exports!.he3} He-3 · +${Math.round(value)} Mio. $` : 'Lander zurück';
+      } else m.result = 'Crew sicher gelandet';
       events.push({ kind: 'returned', mission: m });
     }
   }

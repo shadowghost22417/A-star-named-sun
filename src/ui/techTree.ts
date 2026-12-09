@@ -14,7 +14,7 @@ import type { Panel } from './panels';
  * Die Linie „Heute“ zeigt das aktuelle Jahr – alles rechts davon ist „vor seiner Zeit“ und teurer.
  */
 const YEAR_START = 1955;
-const YEAR_END = 1977;
+const YEAR_END = Math.max(1977, ...TECHS.map((t) => Math.ceil(t.year)));
 const YEAR_W = 150;
 const PAD_X = 28;
 const NODE_W = 140;
