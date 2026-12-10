@@ -41,7 +41,7 @@ export function orbitPosition(bodyId: string, seed: number, jd: number, nowMs: n
 export function surfacePosition(bodyId: string, lat: number, lon: number, jd: number, out: THREE.Vector3): THREE.Vector3 {
   const r = displayRadius(getBody(bodyId));
   displayPosition(bodyId, jd, out);
-  const local = latLonToVector(lat, lon, r * 1.02, tmpC).applyAxisAngle(Y_AXIS, bodyRotationY(bodyId, jd));
+  const local = latLonToVector(lat, lon, r * 1.004, tmpC).applyAxisAngle(Y_AXIS, bodyRotationY(bodyId, jd));
   return out.add(local);
 }
 

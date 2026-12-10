@@ -241,7 +241,7 @@ export interface GameState {
   observations: string[];
 }
 
-export const STATE_VERSION = 9;
+export const STATE_VERSION = 10;
 
 export function createInitialState(): GameState {
   const facilities = {} as Record<FacilityId, FacilityState>;

@@ -90,7 +90,7 @@ describe('Speichern', () => {
 
   it('Spielstände der Version 1 werden migriert (Nation neu wählen)', () => {
     const s = deserialize('{"version":1,"jd":2440000,"speed":2,"lastSpeed":2,"selectedBody":"mars"}')!;
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(10);
     expect(s.tech.researched).toContain('liquid_rockets');
     expect(s.jd).toBe(2440000);
     expect(s.selectedBody).toBe('mars');

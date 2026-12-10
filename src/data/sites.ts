@@ -73,6 +73,18 @@ export const SITES: SiteDef[] = [
     'Über den Säurewolken: Erddruck, 25 °C – und unten die Hölle.'), aerial: true },
 
   // Asteroiden und kleine Monde
+  site('vesta', 'rheasilvia', 'Rheasilvia-Becken', -75, 301, 0.5, 0.6, 0.05, 0.8, 0.9, 0.3,
+    'Ein Einschlag hat hier den Mantel freigelegt – Olivin und Eisen an der Oberfläche.'),
+  site('vesta', 'marcia', 'Krater Marcia', 10, 190, 0.3, 0.6, 0.15, 0.7, 0.6, 0.3,
+    'Junger Krater mit dunklem, wasserhaltigem Material am Rand.'),
+  site('psyche', 'psyche_meridian', 'Metallebene', 0, 0, 0.3, 0.6, 0, 1, 0.8, 0.3,
+    'Glänzender Eisen-Nickel-Boden, so weit das Auge reicht.'),
+  site('psyche', 'psyche_crater', 'Großer Krater', -40, 120, 0.5, 0.6, 0.05, 0.9, 0.9, 0.3,
+    'Tiefer Krater mit freigelegten Metalladern.'),
+  site('eros', 'himeros', 'Himeros-Sattel', 0, 70, 0.4, 0.7, 0, 0.7, 0.6, 0.3,
+    'Die Einschnürung der „Erdnuss“: ruhiger Boden, nah am Schwerpunkt.'),
+  site('bennu', 'nightingale', 'Krater Nightingale', 56, 43, 0.7, 0.8, 0.3, 0.4, 1, 0.3,
+    'Kohlenstoffreiches Geröll – wasserhaltige Minerale.'),
   site('ceres', 'occator', 'Krater Occator', 19.8, -120.6, 0.3, 0.6, 0.6, 0.5, 0.9, 0.3,
     'Helle Salzflecken: einst stieg Sole aus dem Inneren auf.'),
   site('ceres', 'ahuna', 'Ahuna Mons', -10.5, -44, 0.6, 0.6, 0.5, 0.6, 0.8, 0.3,

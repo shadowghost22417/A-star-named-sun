@@ -267,7 +267,7 @@ describe('Stadt in Wirtschaft und Logistik', () => {
     oo.outposts[0].tiles[0].x = 19;
     oo.outposts[0].tiles[0].y = 19;
     const s = deserialize(JSON.stringify(oo))!;
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(10);
     expect(s.outposts[0].tiles[0].x).toBe(31);
     expect(core.x).toBe(C);
   });

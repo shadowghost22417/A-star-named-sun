@@ -1,3 +1,4 @@
+import { onQualityChange, pixelRatio, shadowSize } from './quality';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
@@ -8,6 +9,7 @@ import { ZONES } from '../data/zones';
 import { connectedTiles, roverPosition, tileDays } from '../sim/outpost';
 import { mulberry32 } from '../sim/random';
 import { worldOf } from '../data/worlds';
+import { makeHullTexture, makeRockGeometry, makeSky, makeSolarTexture, makeTerrain, makeTerrainGeometry, makeWindowTexture } from './baseDetail';
 
 /** Vorschau beim Bauen: Rechteck oder einzelne Felder, gültig oder nicht. */
 export interface Ghost {
@@ -37,7 +39,7 @@ export class OutpostView {
   readonly renderer: THREE.WebGLRenderer;
   private labels: CSS2DRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+  private camera = new THREE.PerspectiveCamera(45, 1, 0.1, 700);
   private controls: OrbitControls;
   private ground: THREE.Mesh;
   private tilesGroup = new THREE.Group();
@@ -57,6 +59,10 @@ export class OutpostView {
   /** Wolkenstadt: Plattform über der Wolkendecke */
   private deck: THREE.Group | null = null;
   private sky = 0x050608;
+  private skyGroup: THREE.Group | null = null;
+  /** Normale Sichtweite (ohne Sturm) */
+  private fogNear = 140;
+  private fogFar = 420;
   private readonly pickPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly pickHit = new THREE.Vector3();
   private rovers = new Map<number, RoverVisual>();
@@ -70,8 +76,13 @@ export class OutpostView {
   private insetLeft = 0;
   private down: { x: number; y: number; id: number } | null = null;
   private mats = {
-    done: new THREE.MeshStandardMaterial({ color: COLOR_DONE, roughness: 0.7, metalness: 0.15 }),
-    core: new THREE.MeshStandardMaterial({ color: COLOR_CORE, roughness: 0.5, metalness: 0.2 }),
+    done: new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeHullTexture(COLOR_DONE, 5), roughness: 0.62, metalness: 0.18 }),
+    core: new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeHullTexture(COLOR_CORE, 9), roughness: 0.48, metalness: 0.22 }),
+    win: new THREE.MeshStandardMaterial({ color: 0x111111, map: makeWindowTexture(), emissive: 0xffffff, emissiveMap: makeWindowTexture(), emissiveIntensity: 1.1, roughness: 0.2 }),
+    solar: new THREE.MeshStandardMaterial({ map: makeSolarTexture(), roughness: 0.25, metalness: 0.6, emissive: 0x0a1428, emissiveIntensity: 0.4 }),
+    beacon: new THREE.MeshBasicMaterial({ color: 0xffd9a0 }),
+    beaconRed: new THREE.MeshBasicMaterial({ color: 0xff5a4a }),
+    radiator: new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.35, metalness: 0.1, side: THREE.DoubleSide }),
     dark: new THREE.MeshStandardMaterial({ color: COLOR_DARK, roughness: 0.8 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.3, metalness: 0.6 }),
     glass: new THREE.MeshStandardMaterial({ color: 0xbfd2c4, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.55 }),
@@ -99,10 +110,12 @@ export class OutpostView {
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(pixelRatio());
     this.renderer.setClearColor(0x050608);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.domElement.classList.add('outpost-canvas');
     container.appendChild(this.renderer.domElement);
 
@@ -116,29 +129,35 @@ export class OutpostView {
     this.controls.screenSpacePanning = false;
     this.controls.minDistance = 6;
     this.controls.maxDistance = 95;
-    this.controls.maxPolarAngle = 1.25;
+    this.controls.maxPolarAngle = 1.42;
     this.controls.minPolarAngle = 0.15;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+    this.scene.add(new THREE.HemisphereLight(0xb8c4d6, 0x3a3630, 0.35));
     const sun = (this.sun = new THREE.DirectionalLight(0xffffff, 2.4));
     sun.position.set(-30, 22, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(shadowSize(), shadowSize());
+    onQualityChange(() => {
+      this.renderer.setPixelRatio(pixelRatio());
+      sun.shadow.mapSize.set(shadowSize(), shadowSize());
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    });
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -HALF - 8;
     sc.right = sc.top = HALF + 8;
     sc.far = 120;
     sun.shadow.bias = -0.0008;
     this.scene.add(sun);
-    this.scene.fog = new THREE.Fog(0x050608, 80, 190);
+    this.scene.fog = new THREE.Fog(0x050608, 140, 420);
 
     this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(340, 340),
+      new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
     );
-    this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
@@ -205,7 +224,7 @@ export class OutpostView {
       this.buildTerrain(o);
       for (const v of this.rovers.values()) this.scene.remove(v.group, v.line);
       this.rovers.clear();
-      this.camera.position.set(-6, 26, 24);
+      this.camera.position.set(-12, 15, 26);
       this.controls.target.set(0, 0, 0);
     }
     this.setGhost(null);
@@ -226,25 +245,38 @@ export class OutpostView {
       this.scene.remove(this.deck);
       this.deck = null;
     }
+    const air = this.sky !== 0x050608;
+    this.fogNear = air ? 50 : 140;
+    this.fogFar = air ? 300 : 420;
     const base = new THREE.Color(getBody(o.body).color);
     // Fast farblos: nur ein Hauch der Körperfarbe
     const hsl = { h: 0, s: 0, l: 0 };
     base.getHSL(hsl);
-    base.setHSL(hsl.h, Math.min(hsl.s, 0.18), 0.42);
+    base.setHSL(hsl.h, Math.min(hsl.s, world.body === 'mars' ? 0.24 : world.cold ? 0.08 : 0.18), world.cold && !world.micro ? 0.62 : 0.42);
     const mat = this.ground.material as THREE.MeshStandardMaterial;
     mat.map?.dispose();
     mat.map = makeRegolithTexture(o.id * 977 + o.site.length, base);
     mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
-    mat.map.repeat.set(6, 6);
+    mat.map.repeat.set(12, 12);
     mat.needsUpdate = true;
-    // Wolkenstadt: Wolkendecke tief unten, die Stadt steht auf einer Plattform
+    // Relief außerhalb des Bauplatzes; die Wolkenstadt schwebt über flachen Wolken
+    const terrain = makeTerrain(o.id * 131 + o.site.length * 7, HALF, world);
+    const height = world.floating ? () => 0 : terrain.height;
+    this.ground.geometry.dispose();
+    this.ground.geometry = makeTerrainGeometry(600, world.floating ? 4 : 220, { height });
+    this.ground.rotation.x = 0;
     this.ground.position.y = world.floating ? -14 : 0;
     mat.color.set(world.floating ? 0xfff2d0 : 0xffffff);
     if (world.floating) {
-      mat.map.repeat.set(2, 2);
+      mat.map.repeat.set(4, 4);
       this.deck = this.buildDeck();
       this.scene.add(this.deck);
     }
+
+    // Himmel: Verlauf, Sterne, Sonne und der Mutterplanet
+    if (this.skyGroup) this.scene.remove(this.skyGroup);
+    this.skyGroup = makeSky(world, this.sun.position.clone());
+    this.scene.add(this.skyGroup);
 
     if (this.rocks) {
       this.scene.remove(this.rocks);
@@ -255,10 +287,10 @@ export class OutpostView {
       return;
     }
     const rnd = mulberry32(o.id * 7919 + 3);
-    const n = 260;
+    const n = 420;
     const rocks = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(0.3, 0),
-      new THREE.MeshStandardMaterial({ color: base.clone().multiplyScalar(0.8), roughness: 1, flatShading: true }),
+      makeRockGeometry(o.id + 17),
+      new THREE.MeshStandardMaterial({ color: base.clone().multiplyScalar(0.85), roughness: 1, flatShading: true }),
       n,
     );
     const m = new THREE.Matrix4();
@@ -266,14 +298,14 @@ export class OutpostView {
     const e = new THREE.Euler();
     let i = 0;
     while (i < n) {
-      const x = (rnd() - 0.5) * 210;
-      const z = (rnd() - 0.5) * 210;
+      const x = (rnd() - 0.5) * 240;
+      const z = (rnd() - 0.5) * 240;
       // Bauplatz bleibt frei
       if (Math.abs(x) < HALF + 1 && Math.abs(z) < HALF + 1) continue;
-      const s = 0.4 + rnd() ** 3 * 4;
+      const s = 0.3 + rnd() ** 3 * 4.5;
       e.set(rnd() * 6, rnd() * 6, rnd() * 6);
       q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, s * 0.08, z), q, new THREE.Vector3(s, s * (0.5 + rnd() * 0.4), s));
+      m.compose(new THREE.Vector3(x, height(x, z) + s * 0.05, z), q, new THREE.Vector3(s, s * (0.5 + rnd() * 0.4), s));
       rocks.setMatrixAt(i++, m);
     }
     rocks.castShadow = rocks.receiveShadow = true;
@@ -346,9 +378,10 @@ export class OutpostView {
     const fog = this.scene.fog as THREE.Fog;
     const sky = storm ? 0x3a2c22 : this.sky;
     fog.color.set(sky);
-    fog.near = storm ? 20 : 80;
-    fog.far = storm ? 90 : 190;
+    fog.near = storm ? 20 : this.fogNear;
+    fog.far = storm ? 90 : this.fogFar;
     this.renderer.setClearColor(sky);
+    if (this.skyGroup) this.skyGroup.visible = !storm;
   }
 
   /** Zonenflächen und gewachsene Gebäude */
@@ -383,6 +416,7 @@ export class OutpostView {
         case 'residential': {
           const h = 0.5 + l.level * 0.55 + jitter;
           part(G.box, body, 0.7, h, 0.7);
+          for (let f = 0.25; f < h - 0.1; f += 0.32) part(G.box, this.mats.win, 0.71, 0.08, 0.71, 0, 0, f);
           part(G.box, this.mats.panel, 0.72, 0.05, 0.72, 0, 0, h * 0.5);
           if (l.level >= 2) part(G.box, body, 0.35, h * 0.4, 0.35, 0.12, 0.12, h);
           break;
@@ -398,6 +432,7 @@ export class OutpostView {
           const h = 0.4 + l.level * 0.35 + jitter;
           part(G.box, body, 0.8, h, 0.8);
           part(G.box, this.mats.glass, 0.82, 0.18, 0.82, 0, 0, h * 0.35);
+          for (let f = 0.6; f < h - 0.1; f += 0.3) part(G.box, this.mats.win, 0.81, 0.07, 0.81, 0, 0, f);
           if (l.level >= 3) part(G.cyl, this.mats.done, 0.04, 0.6, 0.04, 0.25, 0.25, h);
           break;
         }
@@ -507,6 +542,14 @@ export class OutpostView {
         add(new THREE.SphereGeometry(0.7, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.core, 0, 1.1);
         add(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 4), M.panel, 0.4, 1.9, 0.2);
         add(new THREE.CylinderGeometry(0.97, 0.97, 0.08, 8), M.panel, 0, 0.75);
+        add(new THREE.CylinderGeometry(0.958, 0.958, 0.14, 8, 1, true), M.win, 0, 0.45);
+        // Antennenschüssel und Leuchtfeuer
+        const dish = add(new THREE.SphereGeometry(0.28, 14, 6, 0, Math.PI * 2, 0, Math.PI / 3), M.core, -0.45, 1.55, -0.25);
+        dish.rotation.set(-0.9, 0, 0.5);
+        add(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 5), M.panel, -0.45, 1.35, -0.25);
+        add(new THREE.SphereGeometry(0.05, 8, 6), M.beaconRed, 0.4, 2.47, 0.2);
+        // Leiter
+        for (const y of [0.2, 0.35, 0.5, 0.65]) add(new THREE.BoxGeometry(0.22, 0.02, 0.02), M.panel, 0, y, 0.97);
         break;
       }
       case 'quarters':
@@ -522,21 +565,35 @@ export class OutpostView {
           for (const s of [-1, 1]) {
             const ox = alongX ? s * 0.45 : r + 0.25;
             const oz = alongX ? r + 0.25 : s * 0.45;
-            add(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 8), M.panel, ox, 0.45, oz);
+            add(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 10), M.core, ox, 0.45, oz);
+            add(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 10), M.panel, ox, 0.7, oz);
+          }
+          // Radiatorpaneele auf dem Dach
+          const rad = add(new THREE.BoxGeometry(alongX ? long - 0.5 : 0.9, 0.02, alongX ? 0.9 : long - 0.5), M.radiator, 0, r * 2 + 0.35);
+          rad.rotation.set(alongX ? 0.25 : 0, 0, alongX ? 0 : 0.25);
+          add(new THREE.BoxGeometry(0.05, 0.3, 0.05), M.panel, 0, r * 2 + 0.2);
+        }
+        if (kind === 'quarters' || kind === 'lab') {
+          // Fensterband auf beiden Seiten
+          for (const side of [-1, 1]) {
+            add(new THREE.BoxGeometry(alongX ? long - 0.6 : 0.02, 0.12, alongX ? 0.02 : long - 0.6), M.win, alongX ? 0 : side * r * 0.97, r + 0.08, alongX ? side * r * 0.97 : 0);
           }
         }
-        if (kind === 'quarters') {
-          for (const s of [-0.4, 0, 0.4]) {
-            add(new THREE.BoxGeometry(alongX ? 0.18 : 0.04, 0.12, alongX ? 0.04 : 0.18), M.panel, alongX ? s : r, r + 0.15, alongX ? r : s);
-          }
+        // Ringrippen
+        for (const k of [-0.5, 0, 0.5]) {
+          const off = k * (long - 0.5);
+          const rib = add(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.05, 10), M.panel, alongX ? off : 0, r + 0.05, alongX ? 0 : off);
+          rib.rotation.z = alongX ? Math.PI / 2 : 0;
+          rib.rotation.x = alongX ? 0 : Math.PI / 2;
         }
         break;
       }
       case 'solar': {
         for (const [ox, oz] of [[-0.75, -0.75], [0.75, -0.75], [-0.75, 0.75], [0.75, 0.75]]) {
           add(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 4), M.done, ox, 0.4, oz);
-          const p = add(new THREE.BoxGeometry(1.35, 0.04, 1.35), M.panel, ox, 0.82, oz);
+          const p = add(new THREE.BoxGeometry(1.35, 0.04, 1.35), M.solar, ox, 0.82, oz);
           p.rotation.x = -0.35;
+          p.userData.keep = true;
         }
         break;
       }
@@ -550,12 +607,22 @@ export class OutpostView {
         if (!alongX) holder.rotation.y = Math.PI / 2;
         g.add(holder);
         add(new THREE.BoxGeometry(alongX ? long - 0.25 : r * 2, 0.1, alongX ? r * 2 : long - 0.25), M.done, 0, 0.05);
-        add(new THREE.BoxGeometry(alongX ? long - 0.6 : r * 1.2, 0.25, alongX ? r * 1.2 : long - 0.6), new THREE.MeshStandardMaterial({ color: 0x6f8a6a, roughness: 1 }), 0, 0.2);
+        add(new THREE.BoxGeometry(alongX ? long - 0.6 : r * 1.2, 0.12, alongX ? r * 1.2 : long - 0.6), M.dark, 0, 0.12);
+        // Pflanzreihen unter Wachstumslicht
+        for (let i = 0; i < 6; i++) {
+          const t = (i / 5 - 0.5) * (long - 0.9);
+          for (const sd of [-0.22, 0.22]) {
+            add(new THREE.IcosahedronGeometry(0.16, 0), M.green, alongX ? t : sd * r * 2, 0.3, alongX ? sd * r * 2 : t).scale.y = 0.8;
+          }
+        }
         break;
       }
       case 'storage': {
         add(new THREE.BoxGeometry(w - 0.3, 0.9, h - 0.3), M.done, 0, 0.45);
         for (const s of [-0.35, 0, 0.35]) add(new THREE.BoxGeometry(w - 0.24, 0.05, 0.06), M.panel, 0, 0.45 + s, h / 2 - 0.15);
+        // Frachtcontainer davor
+        add(new THREE.BoxGeometry(0.55, 0.32, 0.32), M.core, -w / 2 + 0.45, 0.16, h / 2 + 0.05).userData.keep = true;
+        add(new THREE.BoxGeometry(0.32, 0.32, 0.32), M.panel, -w / 2 + 0.95, 0.16, h / 2 + 0.05);
         break;
       }
       case 'mine': {
@@ -598,7 +665,7 @@ export class OutpostView {
         add(new THREE.SphereGeometry(0.55, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.core, -0.25, 1.5, -0.25);
         // Radiatorflügel
         for (const s of [-1, 1]) {
-          const fin = add(new THREE.BoxGeometry(0.04, 0.9, 1.3), M.panel, 0.6, 0.75, s * 0.2);
+          const fin = add(new THREE.BoxGeometry(0.04, 0.9, 1.3), M.radiator, 0.6, 0.75, s * 0.2);
           fin.rotation.y = s * 0.35;
         }
         break;
@@ -613,6 +680,7 @@ export class OutpostView {
       }
       case 'medbay': {
         add(new THREE.BoxGeometry(w - 0.35, 0.7, h - 0.35), M.core, 0, 0.35);
+        add(new THREE.BoxGeometry(w - 0.31, 0.12, h - 0.31), M.win, 0, 0.42);
         add(new THREE.BoxGeometry(0.6, 0.04, 0.18), M.panel, 0, 0.72);
         add(new THREE.BoxGeometry(0.18, 0.04, 0.6), M.panel, 0, 0.72);
         break;
@@ -631,6 +699,7 @@ export class OutpostView {
       }
       case 'admin': {
         add(new THREE.BoxGeometry(w - 0.4, 0.9, h - 0.4), M.core, 0, 0.45);
+        add(new THREE.BoxGeometry(w - 0.36, 0.14, h - 0.36), M.win, 0, 0.55);
         add(new THREE.BoxGeometry(w - 0.2, 0.08, h - 0.2), M.panel, 0, 0.94);
         add(new THREE.CylinderGeometry(0.55, 0.55, 0.5, 12), M.done, 0, 1.23);
         add(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, 0, 1.48);
@@ -654,12 +723,14 @@ export class OutpostView {
       }
       case 'clinic': {
         add(new THREE.BoxGeometry(w - 0.3, 0.7, h - 0.3), M.core, 0, 0.35);
+        add(new THREE.BoxGeometry(w - 0.26, 0.12, h - 0.26), M.win, 0, 0.42);
         add(new THREE.BoxGeometry(0.7, 0.04, 0.2), M.panel, 0, 0.72);
         add(new THREE.BoxGeometry(0.2, 0.04, 0.7), M.panel, 0, 0.72);
         break;
       }
       case 'school': {
         add(new THREE.BoxGeometry(w - 0.3, 0.6, h - 0.3), M.done, 0, 0.3);
+        add(new THREE.BoxGeometry(w - 0.26, 0.12, h - 0.26), M.win, 0, 0.36);
         const roof = add(new THREE.CylinderGeometry(0.01, (w - 0.3) * 0.72, 0.45, 4, 1), M.panel, 0, 0.82);
         roof.rotation.y = Math.PI / 4;
         add(new THREE.BoxGeometry(0.5, 0.06, 0.06), M.panel, 0, 0.4, h / 2 - 0.14);
@@ -680,6 +751,8 @@ export class OutpostView {
         // Startturm und Kran
         add(new THREE.BoxGeometry(0.35, 2.6, 0.35), M.panel, w / 2 - 0.45, 1.3, -h / 2 + 0.45);
         add(new THREE.BoxGeometry(1.3, 0.1, 0.1), M.panel, w / 2 - 1, 2.5, -h / 2 + 0.45);
+        add(new THREE.SphereGeometry(0.08, 8, 6), M.beaconRed, w / 2 - 0.45, 2.66, -h / 2 + 0.45);
+        for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.SphereGeometry(0.06, 8, 6), M.beacon, ox * (w / 2 - 0.2), 0.14, oz * (h / 2 - 0.2));
         add(new THREE.BoxGeometry(0.9, 0.5, 0.6), M.done, -w / 2 + 0.7, 0.25, h / 2 - 0.55);
         break;
       }
@@ -690,6 +763,10 @@ export class OutpostView {
         add(new THREE.BoxGeometry(0.08, 0.02, 0.8), M.done, -0.25, 0.09);
         add(new THREE.BoxGeometry(0.08, 0.02, 0.8), M.done, 0.25, 0.09);
         add(new THREE.BoxGeometry(0.5, 0.02, 0.08), M.done, 0, 0.09);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          add(new THREE.SphereGeometry(0.05, 8, 6), M.beacon, Math.cos(a) * 1.32, 0.1, Math.sin(a) * 1.32);
+        }
         break;
       }
     }

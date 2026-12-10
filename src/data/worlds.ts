@@ -28,6 +28,8 @@ export interface WorldEnv {
   sky: number;
   /** Kurzbeschreibung der Regeln */
   rules: string[];
+  /** Ertrag einer Bergbausonde (Vielfaches des Grundertrags) */
+  ore?: number;
 }
 
 export const WORLDS: WorldEnv[] = [
@@ -41,8 +43,20 @@ export const WORLDS: WorldEnv[] = [
     rules: ['Wolkenstadt in 55 km Höhe', 'Fast doppeltes Sonnenlicht', 'Kein Bergbau, keine Rover', 'Wasser aus Säuretröpfchen'],
   },
   {
-    body: 'ceres', reach: 'reach:asteroids', solar: 0.13, micro: true, cold: true, sky: 0x050608,
+    body: 'ceres', reach: 'reach:asteroids', solar: 0.13, micro: true, cold: true, sky: 0x050608, ore: 0.8,
     rules: ['Mikrogravitation: keine Stadt, Metalle leicht abzubauen', 'Wenig Sonne, eisig'],
+  },
+  {
+    body: 'vesta', reach: 'reach:asteroids', solar: 0.18, micro: true, sky: 0x050608, ore: 1.2,
+    rules: ['Mikrogravitation: keine Stadt, Metalle leicht abzubauen', 'Wenig Sonne', 'Eisenreiches Gestein'],
+  },
+  {
+    body: 'psyche', reach: 'reach:asteroids', solar: 0.12, micro: true, cold: true, sky: 0x050608, ore: 2.5,
+    rules: ['Mikrogravitation: keine Stadt', 'Fast reines Metall – der reichste Bergbau im System', 'Wenig Sonne, eisig'],
+  },
+  {
+    body: 'eros', reach: 'reach:asteroids', solar: 0.47, micro: true, sky: 0x050608, ore: 1,
+    rules: ['Mikrogravitation: keine Stadt, Metalle leicht abzubauen', 'Erdnah: kurze Wege'],
   },
   {
     body: 'phobos', reach: 'reach:asteroids', solar: 0.43, micro: true, sky: 0x050608,

@@ -143,3 +143,5 @@ requestAnimationFrame(frame);
 // Für Debugging/Tests in der Konsole erreichbar.
 (window as unknown as { game: Game; openOutpost: (id: number) => void }).game = game;
 (window as unknown as { openOutpost: (id: number) => void }).openOutpost = enterOutpost;
+(window as unknown as { systemView: SystemView; outpostView: OutpostView }).systemView = view;
+(window as unknown as { outpostView: OutpostView }).outpostView = outpostView;

@@ -1,3 +1,4 @@
+import { getQuality, setQuality, type Quality } from '../render/quality';
 import type { Game } from '../core/game';
 import type { MapBridge } from './bridge';
 import { BODIES, getBody, moonsOf, type BodyDef } from '../data/bodies';
@@ -19,7 +20,7 @@ export interface Panel {
   hide?(): void;
 }
 
-const KIND_DE: Record<BodyDef['kind'], string> = { star: 'Stern', planet: 'Planet', dwarf: 'Zwergplanet', moon: 'Mond' };
+const KIND_DE: Record<BodyDef['kind'], string> = { star: 'Stern', planet: 'Planet', dwarf: 'Zwergplanet', asteroid: 'Asteroid', moon: 'Mond' };
 
 function formatPeriod(days: number): string {
   if (days < 2) return `${fmt(days * 24, 1)} Stunden`;
@@ -332,6 +333,22 @@ export class MenuPanel implements Panel {
     fresh.append(icon('globe'), el('span', undefined, 'Neues Spiel'));
     actions.append(save, fresh);
     parts.push(actions);
+
+    // Grafikqualität (Geräteeinstellung)
+    const gfx = el('div', 'gfx-box');
+    gfx.append(el('h4', undefined, 'Grafik'));
+    const seg = el('div', 'segments');
+    const q = getQuality();
+    for (const [id, label] of [['balanced', 'Ausgewogen'], ['high', 'Hoch']] as [Quality, string][]) {
+      const b = button(label, q === id ? 'seg active' : 'seg', () => {
+        setQuality(id);
+        this.render();
+      });
+      b.setAttribute('aria-pressed', String(q === id));
+      seg.append(b);
+    }
+    gfx.append(seg, el('p', 'muted small', q === 'high' ? 'Volle Auflösung und feinere Schatten. Braucht mehr Akku.' : 'Etwas geringere Auflösung, schont Akku und hält die Bildrate stabil.'));
+    parts.push(gfx);
 
     // Testmodus zum Ausprobieren
     const test = el('div', 'test-mode-box');

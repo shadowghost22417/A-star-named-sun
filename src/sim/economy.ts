@@ -2,7 +2,7 @@ import { calendarFromJd, START_JD } from '../core/calendar';
 import type { GameState, MonthlyReport } from '../core/state';
 import { FACILITIES, getFacility } from '../data/facilities';
 import { getNation } from '../data/nations';
-import { missionResearch } from './missions';
+import { minerIncome, missionResearch } from './missions';
 import { outpostResearch, outpostUpkeep } from './outpost';
 import { cityTaxes } from './city';
 import { techModifiers } from './research';
@@ -58,6 +58,7 @@ export function computeMonth(state: GameState): Omit<MonthlyReport, 'year' | 'mo
     { label: 'Verwaltung', amount: base * hqBudgetBonus(state) },
     { label: 'Technologien', amount: base * mods.budget },
     { label: 'Export (Helium-3)', amount: state.pendingExport ?? 0 },
+    { label: 'Asteroidenbergbau', amount: minerIncome(state) },
     { label: 'Steuern der Städte', amount: cityTaxes(state) },
   ].filter((i) => i.amount > 0.005);
 

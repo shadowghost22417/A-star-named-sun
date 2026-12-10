@@ -119,7 +119,8 @@ Jeder Meilenstein ist spielbar/testbar und wird einzeln committet auf `claude/st
 8. **M7 – Stadt-Phase** ✅: Aufstieg zur Hauptstadt, Straßen, Zonen malen, Nachfrage, automatisches Gebäudewachstum, Dienste, einzeln platzierte Spezialgebäude (Raumhafen).
 9. **M8 – Bedürfnisse vertiefen** ✅: Gesundheit, Bildung, Freizeit, Moral, Abwanderung, Krisenereignisse (Staubsturm, Sonneneruption, Ausfall der Lebenserhaltung).
 10. **M9 – Weitere Welten** ✅: Mars, Venus, Asteroiden, Jupiter-/Saturnmonde mit eigenen Umweltregeln; Weltraumteleskope mit Beobachtungsaufträgen (Exoplaneten, Schwarzes Loch); Techs bis 2150.
-11. **M10 – Politur**: Ziele/Wertung, Tutorial, Ereignisse, Balancing, Sound, Performance.
+11. **M10 – Grafik & Karte** ✅: größere Abstände auf der Systemkarte, Nahzoom auf 3D-Raumfahrzeuge, Planetentexturen und Atmosphären, Asteroidengürtel mit Asteroiden-Außenposten und Bergbausonden, überarbeitete Basen-Optik, Grafikqualität-Einstellung.
+12. **M11 – Politur**: Ziele/Wertung, Tutorial, Ereignisse, Balancing, Sound, Performance.
 
 Begründung der Reihenfolge: zuerst Zeit & Raum (Loop + Karte), weil alles darauf aufbaut; dann Wirtschaft/Forschung, damit Missionen eine Kostenbasis haben; Außenposten vor Stadt (Spielablauf-Reihenfolge und das Rastersystem wird für Zonen wiederverwendet); der Meilenstein-Wettlauf kommt mit den Missionen, weil Meilensteine dort entstehen.
 

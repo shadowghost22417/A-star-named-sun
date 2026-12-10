@@ -218,7 +218,7 @@ describe('Spielstand v6', () => {
       delete x.production;
     }
     const s = deserialize(JSON.stringify(raw))!;
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(10);
     expect(s.outposts[0].stock.fuel).toBe(0);
     expect(s.outposts[0].production).toEqual([]);
     expect(s.routes).toEqual([]);
