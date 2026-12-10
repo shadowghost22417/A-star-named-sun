@@ -1,3 +1,4 @@
+import { onQualityChange, pixelRatio } from './quality';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
@@ -94,7 +95,8 @@ export class SystemView {
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(pixelRatio());
+    onQualityChange(() => this.renderer.setPixelRatio(pixelRatio()));
     this.renderer.setClearColor(0x050608);
     container.appendChild(this.renderer.domElement);
 

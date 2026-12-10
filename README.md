@@ -59,7 +59,15 @@ Das vollständige Spielkonzept und die Bau-Reihenfolge stehen in [docs/GAME_DESI
   Planeten über deren Startfenster, schnellere Antriebe. Planetenorbiter und Weltraumteleskope mit
   Beobachtungsaufträgen (Exoplanet, Schwarzes Loch, Erdzwilling) als Meilensteine; 23 neue Technologien
   bis 2140, verdichtete Zeitachse im Technologiebaum ab 1990
-- Als Nächstes: **M10 – Politur**
+- **M10 – Grafik & Karte** ✅ Systemkarte mit deutlich größeren Planetenabständen und Nahzoom bis auf
+  einzelne Raumfahrzeuge: 3D-Modelle für Rakete (mit Triebwerksflamme beim Start), Satellit, Sonde,
+  Kapsel, Lander, Frachter, Teleskop und Bergbausonde; „Verfolgen“ fliegt direkt heran. Prozedurale
+  Planetentexturen, Atmosphärenschimmer, Saturnring, Sonnenkorona, Milchstraße. Asteroidengürtel und
+  die Asteroiden Vesta, Psyche, Eros und Bennu als Außenposten; neue unbemannte Bergbausonde mit
+  monatlichen Einnahmen je nach Erzgehalt. Basen in neuer Optik: Paneel-Texturen, beleuchtete Fenster,
+  Antennen, Tanks, Radiatoren, Gelände mit Kratern und Bergen, Sternenhimmel mit Mutterplanet.
+  Menüeinstellung Grafik „Hoch / Ausgewogen“
+- Als Nächstes: **M11 – Politur**
 
 ## Entwicklung
 
